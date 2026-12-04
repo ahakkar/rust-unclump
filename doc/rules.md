@@ -38,6 +38,26 @@ let ctx = ui.ctx().clone(); // ← needs a blank line above
 
 Because of the more-than-one-line condition, `let x = if a { 1 } else { 2 };` doesn't count.
 
+## blank-before-block
+
+Neither StyleCop nor Roslyn has this rule. It matches `@stylistic/padding-line-between-statements` from ESLint Stylistic with `{ blankLine: "always", prev: "*", next: "multiline-block-like" }`, except that a comment or attribute directly above the statement exempts it.
+
+A statement that ends with a block and spans more than one line needs a blank line before it. There are three exceptions: it is the first sibling in its block, it follows a comment, or it follows an `attribute_item`.
+
+It is a violation when statement *B* ends with a block, spans more than one row, and is touching the sibling *A* before it, where *A* is neither a comment nor an `attribute_item`. The blank line goes above *B*.
+
+```rust
+let ctx = ui.ctx().clone();
+if ctx.will_discard() { // ← needs a blank line above
+    …
+}
+```
+
+- A comment above *B* describes it, and blank-before-comment already puts a blank line above the comment. Only a comment that isn't trailing exempts *B*: pairing skips trailing comments, so `x(); // why` followed by `if … {` is a violation.
+- An `attribute_item` above *B* belongs to *B*.
+- When *A* also ends with a block and spans more than one row, blank-after-block flags the same line, which is reported once with both rule names.
+- As in blank-after-block, `let x = if a { 1 } else { 2 };` doesn't count.
+
 ## blank-before-comment
 
 This rule matches SA1515.
@@ -65,14 +85,18 @@ These cases need no special handling, because they are never two siblings next t
 
 ## Example
 
-In the `document_view` function that led to this tool, exactly four lines get flagged:
+In the `document_view` function that led to this tool, exactly eight lines get flagged. The line numbers count from the `///` line above the function:
 
-- `// The offset in logical pixels…`, after the `if let Restore::To` block: both rules
-- `let ctx = ui.ctx().clone();`, after the `match` statement: blank-after-block
-- `// Hides this pass…`, after `restore = Restore::To(…);`: blank-before-comment
-- `let shown = ShownView {`, after the `if`/`else if`/`else` chain: blank-after-block
+- 17 `if let Restore::To(offset) = restore {`, after `let mut area = …;`: blank-before-block
+- 21 `// The offset in logical pixels…`, after the `if let Restore::To` block: blank-after-block and blank-before-comment
+- 44 `let ctx = ui.ctx().clone();`, after the `match` statement: blank-after-block
+- 45 `if ctx.will_discard() {`, after `let ctx = …;`: blank-before-block
+- 50 `// Hides this pass…`, after `restore = Restore::To(…);`: blank-before-comment
+- 53 `if !ctx.will_discard() {`, after `ctx.request_discard(…);`: blank-before-block
+- 58 `if position != tab.scroll.get(tab.mode) {`, after `restore = Restore::Done;`: blank-before-block
+- 62 `let shown = ShownView {`, after the `if`/`else if`/`else` chain: blank-after-block
 
-The following are not flagged: the comment that is first in the `if ctx.will_discard()` branch, the `let mut restore = …` method chain (it ends with `)`), and `ui.data_mut(…)` after the struct literal.
+The following are not flagged: the `let (offset, position, stored_offset) = match tab.mode {` statement, because the comment above it comes right before it; the comment that is first in the `if ctx.will_discard()` branch; the line after the `let mut restore = …` method chain (it ends with `)`); and `ui.data_mut(…)` after the struct literal.
 
 ## Limitations
 
