@@ -2,7 +2,7 @@
 name = "unclump"
 version = "0.1.0"
 edition = "2024"
-description = "Requires blank lines after statements ending with a block and before section comments in Rust source"
+description = "Requires blank lines around multi-line statements ending with a block and before section comments in Rust source"
 
 [dependencies]
 tree-sitter = "0.27.2"
