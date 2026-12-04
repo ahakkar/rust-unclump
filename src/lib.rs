@@ -46,6 +46,17 @@ pub struct Violation {
     pub rules: Vec<Rule>,
 }
 
+/// What [`check`] found in one source.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Report {
+    /// The violations, sorted by line, one per line.
+    pub violations: Vec<Violation>,
+    /// 1-based lines of the `{` of the skipped blocks that get a warning, sorted and
+    /// without duplicates: the innermost block around each syntax error
+    /// (`doc/rules.md` › Limitations).
+    pub skipped: Vec<usize>,
+}
+
 /// Why [`parse`] produced no syntax tree.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ParseError {
@@ -93,25 +104,32 @@ pub fn parse(source: &str) -> Result<Tree, ParseError> {
     parser.parse(source, None).ok_or(ParseError::NoTree)
 }
 
-/// Checks Rust source against the rules and returns the violations sorted by line,
-/// one per line.
+/// Checks Rust source against the rules. Blocks that contain a syntax error are
+/// skipped, and [`Report::skipped`] lists the ones to warn about.
 ///
 /// # Errors
 ///
 /// The errors of [`parse`].
-pub fn check(source: &str) -> Result<Vec<Violation>, ParseError> {
+pub fn check(source: &str) -> Result<Report, ParseError> {
     let tree = parse(source)?;
     Ok(check_tree(&tree, source))
 }
 
-/// Runs the rules on every `block` in the tree, nested ones included.
-fn check_tree(tree: &Tree, source: &str) -> Vec<Violation> {
+/// Runs the rules on every `block` in the tree without a syntax error, nested ones
+/// included, and finds the innermost block around each error.
+fn check_tree(tree: &Tree, source: &str) -> Report {
     let mut found = Vec::new();
+    let mut skipped = Vec::new();
     let mut cursor = tree.walk();
     'walk: loop {
         let node = cursor.node();
-        if node.kind() == BLOCK {
+        if node.kind() == BLOCK && !node.has_error() {
             check_block(node, source.as_bytes(), &mut found);
+        }
+        if node.is_error() || node.is_missing() {
+            skipped.extend(
+                enclosing_block(node).map(|block| block.start_position().row + 1),
+            );
         }
         if cursor.goto_first_child() || cursor.goto_next_sibling() {
             continue;
@@ -125,7 +143,21 @@ fn check_tree(tree: &Tree, source: &str) -> Vec<Violation> {
             }
         }
     }
-    group_by_line(found)
+    skipped.sort_unstable();
+    skipped.dedup();
+    Report {
+        violations: group_by_line(found),
+        skipped,
+    }
+}
+
+/// The nearest `block` above the node, if any.
+fn enclosing_block(node: Node) -> Option<Node> {
+    let mut node = node.parent()?;
+    while node.kind() != BLOCK {
+        node = node.parent()?;
+    }
+    Some(node)
 }
 
 /// Compares the siblings of one block, skipping trailing comments.

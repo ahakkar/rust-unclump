@@ -32,7 +32,7 @@ fn source(lines: &[&str]) -> String {
 fn flagged_by(rule: Rule, lines: &[&str]) -> Vec<usize> {
     let source = source(lines);
     assert!(!parse(&source).unwrap().root_node().has_error());
-    let violations = check(&source).unwrap();
+    let violations = check(&source).unwrap().violations;
     for violation in &violations {
         assert_eq!(violation.rules, [rule]);
     }
@@ -56,6 +56,7 @@ fn violations(lines: &[&str]) -> Vec<(usize, Vec<Rule>)> {
     assert!(!parse(&source).unwrap().root_node().has_error());
     check(&source)
         .unwrap()
+        .violations
         .into_iter()
         .map(|violation| (violation.line, violation.rules))
         .collect()
@@ -70,7 +71,7 @@ fn check_reports_line_and_rule() {
         line: 4,
         rules: vec![Rule::BlankAfterBlock],
     };
-    assert_eq!(check(&source).unwrap(), [expected]);
+    assert_eq!(check(&source).unwrap().violations, [expected]);
 }
 
 #[test]
@@ -638,7 +639,12 @@ fn end_row_skips_newline_in_doc_comment() {
 #[test]
 fn crlf_line_endings() {
     let source = source(&["fn f() {\r", "    if a {\r", "    }\r", "    c();\r", "}\r"]);
-    let lines: Vec<_> = check(&source).unwrap().iter().map(|v| v.line).collect();
+    let lines: Vec<_> = check(&source)
+        .unwrap()
+        .violations
+        .iter()
+        .map(|v| v.line)
+        .collect();
     assert_eq!(lines, [4]);
 }
 
@@ -654,4 +660,89 @@ fn parse_error_messages() {
     let no_tree = ParseError::NoTree;
     assert_eq!(no_tree.to_string(), "the parser returned no syntax tree");
     assert!(no_tree.source().is_none());
+}
+
+#[test]
+fn syntax_error_skips_only_blocks_around_it() {
+    let source = source(&[
+        "fn clean() {",
+        "    if a {",
+        "    }",
+        "    b();", // 4: reported
+        "}",
+        "fn broken() {",
+        "    if c {",
+        "    }",
+        "    d();", // 9: not reported, the body encloses the error
+        "    loop {",
+        "        if e {",
+        "        }",
+        "        f();", // 13: reported, the loop body has no error
+        "    }",
+        "    if g {", // 15: the innermost block around the error
+        "        if h {",
+        "        }",
+        "        let = ;", // 18: the error
+        "        i();",
+        "    }",
+        "}",
+    ]);
+    let report = check(&source).unwrap();
+    let lines: Vec<_> = report.violations.iter().map(|v| v.line).collect();
+    assert_eq!(lines, [4, 13]);
+    assert_eq!(report.skipped, [15]);
+}
+
+#[test]
+fn skipped_lists_innermost_block_of_each_error() {
+    let source = source(&[
+        "fn f() {", // 1: encloses the error on line 2
+        "    let = ;",
+        "    if a {", // 3: encloses the error on line 4
+        "        let = ;",
+        "        let = ;",
+        "    }",
+        "}",
+    ]);
+    assert_eq!(check(&source).unwrap().skipped, [1, 3]);
+}
+
+#[test]
+fn error_node_skips_its_block() {
+    let source = source(&["fn f() {", "    if a {", "        b(", "    }", "}"]);
+    assert!(
+        parse(&source)
+            .unwrap()
+            .root_node()
+            .to_sexp()
+            .contains("(ERROR)")
+    );
+    let report = check(&source).unwrap();
+    assert_eq!(report.violations, []);
+    assert_eq!(report.skipped, [2]);
+}
+
+#[test]
+fn missing_node_skips_its_block() {
+    let source = source(&[
+        "fn f() {",
+        "    if a {",
+        "        if b {",
+        "        }",
+        "        let x = 1", // the grammar inserts a missing `;`
+        "    }",
+        "}",
+    ]);
+    let sexp = parse(&source).unwrap().root_node().to_sexp();
+    assert!(sexp.contains("(MISSING \";\")"));
+    assert!(!sexp.contains("ERROR"));
+    let report = check(&source).unwrap();
+    assert_eq!(report.violations, []);
+    assert_eq!(report.skipped, [2]);
+}
+
+#[test]
+fn skipped_is_empty_without_errors() {
+    let source = source(&["fn f() {", "    if a {", "    }", "    b();", "}"]);
+    assert_eq!(check(&source).unwrap().skipped, []);
 }

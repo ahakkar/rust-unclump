@@ -77,7 +77,8 @@ The following are not flagged: the comment that is first in the `if ctx.will_dis
 ## Limitations
 
 - tree-sitter doesn't parse inside macro token trees. Code inside `macro_rules!`, `tokio::select!`, `quote!` and similar macros isn't checked.
-- Blocks that contain a syntax error (`has_error()`) are skipped, so a half-edited file is never misread.
+- Blocks that contain a syntax error (`has_error()`) are skipped, so a half-edited file is never misread. None of a skipped block's siblings are compared. Blocks nested inside it that have no error themselves are still checked.
+- `has_error()` is true for every block that encloses an error, so a skipped block gets a warning only if it is the innermost block around an error: an `ERROR` or missing node whose nearest enclosing `block` is this one. The warning gives the line of the block's `{`. An error outside every block skips nothing and gives no warning.
 - Items at module, `impl` and `trait` level aren't checked in version 1.
 
 ## Implementation notes
