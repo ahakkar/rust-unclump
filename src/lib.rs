@@ -17,6 +17,8 @@ const SEMICOLON: &str = ";";
 pub enum Rule {
     /// `doc/rules.md` › blank-after-block.
     BlankAfterBlock,
+    /// `doc/rules.md` › blank-before-comment.
+    BlankBeforeComment,
 }
 
 impl Rule {
@@ -24,6 +26,7 @@ impl Rule {
     pub fn name(self) -> &'static str {
         match self {
             Self::BlankAfterBlock => "blank-after-block",
+            Self::BlankBeforeComment => "blank-before-comment",
         }
     }
 }
@@ -141,9 +144,15 @@ fn check_block(block: Node, source: &[u8], found: &mut Vec<(usize, Rule)>) {
     for pair in siblings.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let a_end = end_row(a, source);
-        let touching = b.start_position().row == a_end + 1;
-        if touching && a.start_position().row < a_end && ends_with_block(a) {
-            found.push((b.start_position().row + 1, Rule::BlankAfterBlock));
+        if b.start_position().row != a_end + 1 {
+            continue;
+        }
+        let line = b.start_position().row + 1;
+        if a.start_position().row < a_end && ends_with_block(a) {
+            found.push((line, Rule::BlankAfterBlock));
+        }
+        if is_comment(b) && !is_comment(a) {
+            found.push((line, Rule::BlankBeforeComment));
         }
     }
 }
