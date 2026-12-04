@@ -52,7 +52,13 @@ The `if` needs no blank line above it, because the comment above it describes it
 
 ## Install
 
-It needs stable Rust and a C compiler. Install the binary into `~/.cargo/bin` straight from the repository:
+It needs stable Rust and a C compiler. Install the binary into `~/.cargo/bin` from crates.io:
+
+```sh
+cargo install --locked unclump
+```
+
+To install a version that isn't on crates.io yet, build it straight from the repository:
 
 ```sh
 cargo install --locked --git https://github.com/ahakkar/rust-unclump
