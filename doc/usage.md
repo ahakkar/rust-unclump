@@ -42,7 +42,7 @@ The hook runs `--fix` on every `.rs` file the agent writes or edits, so the mode
         "hooks": [
           {
             "type": "command",
-            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.rs) unclump --fix \"$f\" ;; esac"
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.rs) unclump --fix -- \"$f\" ;; esac"
           }
         ]
       }
@@ -51,14 +51,14 @@ The hook runs `--fix` on every `.rs` file the agent writes or edits, so the mode
 }
 ```
 
-The hook receives the tool call as JSON on stdin, and `jq` reads the file path from it.
+The hook receives the tool call as JSON on stdin, and `jq` reads the file path from it. `--` ends the options, so that a path that starts with `-` isn't read as one.
 
-If the same hook also runs rustfmt, run rustfmt first: `rustfmt --edition 2024 "$f" && unclump --fix "$f"`.
+If the same hook also runs rustfmt, run rustfmt first: `rustfmt --edition 2024 "$f" && unclump --fix -- "$f"`.
 
 Stricter alternative: report the problems and have the model fix them. When a PostToolUse hook exits with code 2, Claude Code shows its stderr to the model:
 
 ```sh
-unclump "$f" >&2 || exit 2
+unclump -- "$f" >&2 || exit 2
 ```
 
 This costs an extra model turn whenever a violation turns up, so `--fix` is the recommended setup.
