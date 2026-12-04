@@ -91,7 +91,7 @@ Check mode fails the build when blank lines are missing. As a GitHub Actions ste
 - name: Check blank lines
   run: |
     cargo install --locked --git https://github.com/ahakkar/rust-unclump
-    unclump $(git ls-files '*.rs')
+    git ls-files -z '*.rs' | xargs -0 --no-run-if-empty unclump
 ```
 
-`git ls-files` limits the check to tracked files, which leaves out ignored and generated code.
+`git ls-files` limits the check to tracked files, which leaves out ignored and generated code. `-z` with `xargs -0` keeps file names with spaces in one piece, and `--no-run-if-empty` skips the check when there are no `.rs` files instead of checking the whole directory. If `xargs` splits a long list over several runs, the step still fails when any of them finds a violation.
