@@ -1,6 +1,6 @@
-# rust-unclump
+# unclump
 
-LLM's I've been using like to produce Rust code consisting of dense blocks without empty lines. There seems to be no style rule to enforce more empty lines, so this program is made to alleviate that - add more empty lines to Rust source code.
+LLMs I've been using like to produce Rust code consisting of dense blocks without empty lines. There seems to be no style rule to enforce more empty lines, so this program is made to alleviate that - add more empty lines to Rust source code.
 
 unclump is a command-line checker for Rust source. It requires blank lines around multi-line statements that end with a block (`if`, `for`, `match`, `loop`, …) and before comments that start a new section of a block. With `--fix` it inserts the missing ones.
 
@@ -52,7 +52,13 @@ The `if` needs no blank line above it, because the comment above it describes it
 
 ## Install
 
-It needs stable Rust and a C compiler. Install the binary into `~/.cargo/bin` straight from the repository:
+It needs stable Rust and a C compiler. Install the binary into `~/.cargo/bin` from crates.io:
+
+```sh
+cargo install --locked unclump
+```
+
+To install a version that isn't on crates.io yet, build it straight from the repository:
 
 ```sh
 cargo install --locked --git https://github.com/ahakkar/rust-unclump

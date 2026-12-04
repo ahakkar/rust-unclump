@@ -1,4 +1,8 @@
 //! Checks and fixes blank lines in Rust source, without I/O. See `doc/rules.md`.
+//!
+//! This library exists for the `unclump` binary and its tests, and isn't a stable API:
+//! any release may change it. Use the `unclump` command instead, as the README
+//! describes (`doc/cli.md` › Code layout).
 
 use std::error::Error;
 use std::fmt;
@@ -16,6 +20,7 @@ const ATTRIBUTE_ITEM: &str = "attribute_item";
 /// A rule from `doc/rules.md`. The order of the variants is the order of
 /// [`Violation::rules`] (`doc/cli.md` › Output).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[doc(hidden)]
 pub enum Rule {
     /// `doc/rules.md` › blank-after-block.
     BlankAfterBlock,
@@ -44,6 +49,7 @@ impl fmt::Display for Rule {
 
 /// A line that needs a blank line above it.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[doc(hidden)]
 pub struct Violation {
     /// 1-based line number.
     pub line: usize,
@@ -53,6 +59,7 @@ pub struct Violation {
 
 /// What [`check`] found in one source.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[doc(hidden)]
 pub struct Report {
     /// The violations, sorted by line, one per line.
     pub violations: Vec<Violation>,
@@ -64,6 +71,7 @@ pub struct Report {
 
 /// Why [`parse`] produced no syntax tree.
 #[derive(Debug, PartialEq, Eq)]
+#[doc(hidden)]
 pub enum ParseError {
     /// The runtime can't load the Rust grammar, for example because of an ABI version
     /// mismatch. Fatal: exit code 2 (`doc/dependencies.md`).
@@ -101,6 +109,7 @@ impl Error for ParseError {
 ///
 /// [`ParseError::Language`] if the grammar can't be loaded, and [`ParseError::NoTree`]
 /// if the parser returns no tree.
+#[doc(hidden)]
 pub fn parse(source: &str) -> Result<Tree, ParseError> {
     let mut parser = Parser::new();
     parser
@@ -115,6 +124,7 @@ pub fn parse(source: &str) -> Result<Tree, ParseError> {
 /// # Errors
 ///
 /// The errors of [`parse`].
+#[doc(hidden)]
 pub fn check(source: &str) -> Result<Report, ParseError> {
     let tree = parse(source)?;
     Ok(check_tree(&tree, source))
@@ -127,6 +137,7 @@ pub fn check(source: &str) -> Result<Report, ParseError> {
 /// # Errors
 ///
 /// The errors of [`parse`].
+#[doc(hidden)]
 pub fn fix(source: &str) -> Result<Option<String>, ParseError> {
     let report = check(source)?;
     Ok(insert_blank_lines(source, &report.violations))

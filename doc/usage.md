@@ -2,7 +2,13 @@
 
 ## Install
 
-Build it once and install the binary into `~/.cargo/bin`, either straight from the repository:
+Build it once and install the binary into `~/.cargo/bin` from crates.io:
+
+```sh
+cargo install --locked unclump
+```
+
+To install a version that isn't on crates.io yet, build it straight from the repository:
 
 ```sh
 cargo install --locked --git https://github.com/ahakkar/rust-unclump
@@ -103,7 +109,7 @@ As a GitHub Actions step:
 ```yaml
 - name: Check blank lines
   run: |
-    cargo install --locked --git https://github.com/ahakkar/rust-unclump
+    cargo install --locked unclump
     git ls-files -z '*.rs' | xargs -0 --no-run-if-empty unclump
 ```
 

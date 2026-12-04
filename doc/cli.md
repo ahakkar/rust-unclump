@@ -83,6 +83,9 @@ It then exits with code 2.
   A `Report` has `violations: Vec<Violation>` and `skipped: Vec<usize>`, the 1-based lines of the skipped blocks that get a warning ([rules.md](rules.md#limitations)), sorted and without duplicates.
   Both return `Err` when the grammar fails to load, which `main.rs` turns into exit code 2.
   No I/O.
+  The library exists for the binary and the tests, and isn't a stable API: the supported interface is the `unclump` command.
+  The crate doc comment says so, every `pub` item has `#[doc(hidden)]`, and any release may change them.
+  Without this, semver would apply to the library once the crate is on crates.io, and adding a `Rule` variant or updating `tree-sitter`, whose `Tree` type `parse` returns, would each be a breaking change.
 - `src/main.rs`: argument parsing, directory search, output, exit codes and the safe write.
   It uses only `std`.
   Its unit tests are in `src/main/tests.rs`.
