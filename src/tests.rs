@@ -33,9 +33,11 @@ fn flagged_by(rule: Rule, lines: &[&str]) -> Vec<usize> {
     let source = source(lines);
     assert!(!parse(&source).unwrap().root_node().has_error());
     let violations = check(&source).unwrap().violations;
+
     for violation in &violations {
         assert_eq!(violation.rules, [rule]);
     }
+
     violations.iter().map(|violation| violation.line).collect()
 }
 
@@ -371,15 +373,18 @@ fn before_block_for_each_kind() {
         ],
         &["    let v = vec![", "        1,", "    ];"],
     ];
+
     let lines = |statement: &[&'static str]| {
         let mut lines = vec!["fn f() {", "    a();"];
         lines.extend(statement);
         lines.push("}");
         lines
     };
+
     for statement in ends_with_block {
         assert_eq!(flagged_before(&lines(statement)), [3], "{statement:?}");
     }
+
     for statement in other {
         assert_eq!(flagged_before(&lines(statement)), [], "{statement:?}");
     }
@@ -949,6 +954,7 @@ fn skipped_is_empty_without_errors() {
 fn assert_only_blank_lines_added(input: &str, output: &str, added: usize) {
     let mut input_lines = input.split_inclusive('\n').peekable();
     let mut inserted = 0;
+
     for line in output.split_inclusive('\n') {
         if input_lines.peek() == Some(&line) {
             input_lines.next();
@@ -957,6 +963,7 @@ fn assert_only_blank_lines_added(input: &str, output: &str, added: usize) {
             inserted += 1;
         }
     }
+
     assert_eq!(input_lines.next(), None);
     assert_eq!(inserted, added);
 }
@@ -1046,6 +1053,7 @@ fn acceptance_document_view() {
     assert!(!parse(input).unwrap().root_node().has_error());
     let lines: Vec<&str> = input.lines().collect();
     let line = |number: usize| lines[number - 1].trim_start();
+
     // Reported.
     assert_eq!(line(17), "if let Restore::To(offset) = restore {");
     assert!(line(21).starts_with("// The offset in logical pixels"));
@@ -1055,6 +1063,7 @@ fn acceptance_document_view() {
     assert_eq!(line(53), "if !ctx.will_discard() {");
     assert_eq!(line(58), "if position != tab.scroll.get(tab.mode) {");
     assert_eq!(line(62), "let shown = ShownView {");
+
     // Not reported: the `match` statement right after its comment, the comment first
     // in a branch, the line after a method chain that ends with `)`, and the line
     // after a struct literal.
@@ -1082,12 +1091,15 @@ fn acceptance_document_view() {
 
     let output = fix(input).unwrap().unwrap();
     let mut expected = String::new();
+
     for (index, line) in input.split_inclusive('\n').enumerate() {
         if [17, 21, 44, 45, 50, 53, 58, 62].contains(&(index + 1)) {
             expected.push('\n');
         }
+
         expected.push_str(line);
     }
+
     assert_eq!(output, expected);
     assert_eq!(check(&output).unwrap().violations, []);
 }

@@ -63,6 +63,7 @@ enum Command {
 
 fn main() -> ExitCode {
     let mut stdout = io::stdout().lock();
+
     let code = match parse_args(env::args_os().skip(1)) {
         Ok(Command::Help) => stdout.write_all(HELP.as_bytes()).map(|()| EXIT_OK),
         Ok(Command::Version) => {
@@ -76,6 +77,7 @@ fn main() -> ExitCode {
             Ok(EXIT_ERROR)
         }
     };
+
     match code.and_then(|code| stdout.flush().map(|()| code)) {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
@@ -90,11 +92,13 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
     let mut fix = false;
     let mut paths = Vec::new();
     let mut options_done = false;
+
     for arg in args {
         if options_done || !arg.as_encoded_bytes().starts_with(b"-") {
             paths.push(PathBuf::from(arg));
             continue;
         }
+
         match arg.to_str() {
             Some("--fix") => fix = true,
             Some("--help") => return Ok(Command::Help),
@@ -104,9 +108,11 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
             _ => return Err(format!("unknown option '{}'", arg.to_string_lossy())),
         }
     }
+
     if paths.is_empty() {
         paths.push(PathBuf::from("."));
     }
+
     Ok(Command::Run { fix, paths })
 }
 
@@ -115,16 +121,20 @@ fn parse_args(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
 fn run(fix: bool, paths: &[PathBuf], out: &mut impl Write) -> io::Result<u8> {
     let mut failed = false;
     let mut files = Vec::new();
+
     for path in paths {
         failed |= !collect(path, &mut files);
     }
+
     // Output is sorted by path, then line (`doc/cli.md` › Output).
     files.sort();
     files.dedup();
 
     let mut found = false;
+
     for file in &files {
         let name = shown(file);
+
         let source = match read_source(file) {
             Ok(source) => source,
             Err(error) => {
@@ -133,19 +143,23 @@ fn run(fix: bool, paths: &[PathBuf], out: &mut impl Write) -> io::Result<u8> {
                 continue;
             }
         };
+
         let report = match unclump::check(&source.text) {
             Ok(report) => report,
             Err(error) => return Ok(grammar_failed(&error)),
         };
+
         for line in &report.skipped {
             eprintln!("{name}:{line}: skipped block with syntax errors");
         }
+
         if report.violations.is_empty() {
             continue;
         }
 
         if !fix {
             found = true;
+
             for violation in &report.violations {
                 let rules: Vec<&str> =
                     violation.rules.iter().map(|rule| rule.name()).collect();
@@ -156,6 +170,7 @@ fn run(fix: bool, paths: &[PathBuf], out: &mut impl Write) -> io::Result<u8> {
                     rules.join(", ")
                 )?;
             }
+
             continue;
         }
 
@@ -164,11 +179,13 @@ fn run(fix: bool, paths: &[PathBuf], out: &mut impl Write) -> io::Result<u8> {
             Ok(None) => continue,
             Err(error) => return Ok(grammar_failed(&error)),
         };
+
         if let Err(error) = write_atomically(&source, &fixed) {
             report_error(file, &error);
             failed = true;
             continue;
         }
+
         // `fix` inserts one line for each violation, as violations are one per line.
         let count = report.violations.len();
         let plural = if count == 1 { "" } else { "s" };
@@ -214,7 +231,9 @@ fn walk(dir: &Path, files: &mut Vec<PathBuf>) -> bool {
             return false;
         }
     };
+
     let mut ok = true;
+
     for entry in entries {
         let entry = match entry {
             Ok(entry) => entry,
@@ -224,13 +243,16 @@ fn walk(dir: &Path, files: &mut Vec<PathBuf>) -> bool {
                 continue;
             }
         };
+
         let name = entry.file_name();
+
         // `src/view.rs` rather than `./src/view.rs` for the default path.
         let path = if dir == Path::new(".") {
             PathBuf::from(&name)
         } else {
             dir.join(&name)
         };
+
         let file_type = match entry.file_type() {
             Ok(file_type) => file_type,
             Err(error) => {
@@ -239,6 +261,7 @@ fn walk(dir: &Path, files: &mut Vec<PathBuf>) -> bool {
                 continue;
             }
         };
+
         if file_type.is_dir() {
             if !is_skipped_dir(&name) {
                 ok &= walk(&path, files);
@@ -247,6 +270,7 @@ fn walk(dir: &Path, files: &mut Vec<PathBuf>) -> bool {
             files.push(path);
         }
     }
+
     ok
 }
 
@@ -286,12 +310,14 @@ fn read_source(path: &Path) -> io::Result<Source> {
 fn write_atomically(source: &Source, contents: &str) -> io::Result<()> {
     let target = &source.resolved;
     let permissions = source.metadata.permissions();
+
     if permissions.readonly() {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "the file is read-only",
         ));
     }
+
     check_links(&source.metadata)?;
 
     let (temp, mut file) = create_temp(target)?;
@@ -299,15 +325,18 @@ fn write_atomically(source: &Source, contents: &str) -> io::Result<()> {
         .and_then(|()| file.write_all(contents.as_bytes()))
         .and_then(|()| file.set_permissions(permissions))
         .and_then(|()| file.sync_all());
+
     // Closed before the rename, which fails on Windows while the file is open.
     drop(file);
     let result = written
         .and_then(|()| check_unchanged(target, &source.metadata))
         .and_then(|()| fs::rename(&temp, target));
+
     if result.is_err() {
         // Best effort: the original error is the one to report.
         let _ = fs::remove_file(&temp);
     }
+
     result
 }
 
@@ -317,6 +346,7 @@ fn create_temp(target: &Path) -> io::Result<(PathBuf, File)> {
     let Some(name) = target.file_name() else {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"));
     };
+
     let mut temp_name = OsString::from(".");
     temp_name.push(name);
     temp_name.push(format!(".unclump-{}.tmp", process::id()));
@@ -335,9 +365,11 @@ fn create_temp(target: &Path) -> io::Result<(PathBuf, File)> {
 #[cfg(unix)]
 fn check_links(metadata: &Metadata) -> io::Result<()> {
     use std::os::unix::fs::MetadataExt;
+
     if metadata.nlink() > 1 {
         return Err(io::Error::other("the file has more than one hard link"));
     }
+
     Ok(())
 }
 
@@ -351,12 +383,14 @@ fn check_links(_metadata: &Metadata) -> io::Result<()> {
 #[cfg(unix)]
 fn check_owner(temp: &File, original: &Metadata) -> io::Result<()> {
     use std::os::unix::fs::MetadataExt;
+
     if temp.metadata()?.uid() != original.uid() {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "the file is owned by another user",
         ));
     }
+
     Ok(())
 }
 
@@ -386,6 +420,7 @@ fn same_file(a: &Metadata, b: &Metadata) -> bool {
         use std::os::unix::fs::MetadataExt;
         same && a.dev() == b.dev() && a.ino() == b.ino()
     };
+
     same
 }
 
@@ -393,6 +428,7 @@ fn same_file(a: &Metadata, b: &Metadata) -> bool {
 /// change the terminal (`doc/cli.md` › Output).
 fn shown(path: &Path) -> String {
     let mut shown = String::new();
+
     for c in path.display().to_string().chars() {
         if c.is_control() {
             shown.extend(c.escape_debug());
@@ -400,6 +436,7 @@ fn shown(path: &Path) -> String {
             shown.push(c);
         }
     }
+
     shown
 }
 

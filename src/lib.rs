@@ -139,21 +139,25 @@ fn insert_blank_lines(source: &str, violations: &[Violation]) -> Option<String> 
     if violations.is_empty() {
         return None;
     }
+
     let newline = if source.contains("\r\n") {
         "\r\n"
     } else {
         "\n"
     };
+
     let line_starts: Vec<usize> = std::iter::once(0)
         .chain(source.match_indices('\n').map(|(index, _)| index + 1))
         .collect();
     let mut fixed = source.to_owned();
+
     for violation in violations.iter().rev() {
         // A violation's line is where a node starts, so it is always in the source.
         if let Some(&start) = line_starts.get(violation.line - 1) {
             fixed.insert_str(start, newline);
         }
     }
+
     Some(fixed)
 }
 
@@ -163,28 +167,35 @@ fn check_tree(tree: &Tree, source: &str) -> Report {
     let mut found = Vec::new();
     let mut skipped = Vec::new();
     let mut cursor = tree.walk();
+
     'walk: loop {
         let node = cursor.node();
+
         if node.kind() == BLOCK && !node.has_error() {
             check_block(node, source.as_bytes(), &mut found);
         }
+
         if node.is_error() || node.is_missing() {
             skipped.extend(
                 enclosing_block(node).map(|block| block.start_position().row + 1),
             );
         }
+
         if cursor.goto_first_child() || cursor.goto_next_sibling() {
             continue;
         }
+
         loop {
             if !cursor.goto_parent() {
                 break 'walk;
             }
+
             if cursor.goto_next_sibling() {
                 break;
             }
         }
     }
+
     skipped.sort_unstable();
     skipped.dedup();
     Report {
@@ -196,9 +207,11 @@ fn check_tree(tree: &Tree, source: &str) -> Report {
 /// The nearest `block` above the node, if any.
 fn enclosing_block(node: Node) -> Option<Node> {
     let mut node = node.parent()?;
+
     while node.kind() != BLOCK {
         node = node.parent()?;
     }
+
     Some(node)
 }
 
@@ -207,28 +220,36 @@ fn check_block(block: Node, source: &[u8], found: &mut Vec<(usize, Rule)>) {
     let mut cursor = block.walk();
     let mut siblings = Vec::new();
     let mut previous_end = None;
+
     for node in block.named_children(&mut cursor) {
         let trailing =
             is_comment(node) && previous_end == Some(node.start_position().row);
         previous_end = Some(end_row(node, source));
+
         if !trailing {
             siblings.push(node);
         }
     }
+
     for pair in siblings.windows(2) {
         let (a, b) = (pair[0], pair[1]);
         let a_end = end_row(a, source);
+
         if b.start_position().row != a_end + 1 {
             continue;
         }
+
         let line = b.start_position().row + 1;
+
         if is_multi_line_block(a, source) {
             found.push((line, Rule::BlankAfterBlock));
         }
+
         if is_multi_line_block(b, source) && !is_comment(a) && a.kind() != ATTRIBUTE_ITEM
         {
             found.push((line, Rule::BlankBeforeBlock));
         }
+
         if is_comment(b) && !is_comment(a) {
             found.push((line, Rule::BlankBeforeComment));
         }
@@ -263,15 +284,19 @@ fn end_row(node: Node, source: &[u8]) -> usize {
 /// `match_block` (`doc/rules.md` › Terms).
 fn ends_with_block(node: Node) -> bool {
     let mut node = node;
+
     loop {
         if matches!(node.kind(), BLOCK | MATCH_BLOCK) {
             return true;
         }
+
         let count = node.child_count();
         let mut last = count.checked_sub(1).and_then(|index| node.child(index));
+
         if last.is_some_and(|child| child.kind() == SEMICOLON) {
             last = count.checked_sub(2).and_then(|index| node.child(index));
         }
+
         match last {
             Some(child) => node = child,
             None => return false,
@@ -284,6 +309,7 @@ fn group_by_line(mut found: Vec<(usize, Rule)>) -> Vec<Violation> {
     found.sort_unstable();
     found.dedup();
     let mut violations: Vec<Violation> = Vec::new();
+
     for (line, rule) in found {
         match violations.last_mut() {
             Some(last) if last.line == line => last.rules.push(rule),
@@ -293,6 +319,7 @@ fn group_by_line(mut found: Vec<(usize, Rule)>) -> Vec<Violation> {
             }),
         }
     }
+
     violations
 }
 
