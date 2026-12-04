@@ -746,3 +746,153 @@ fn skipped_is_empty_without_errors() {
     let source = source(&["fn f() {", "    if a {", "    }", "    b();", "}"]);
     assert_eq!(check(&source).unwrap().skipped, []);
 }
+
+/// Checks that `output` is `input` with only `added` empty lines inserted.
+fn assert_only_blank_lines_added(input: &str, output: &str, added: usize) {
+    let mut input_lines = input.split_inclusive('\n').peekable();
+    let mut inserted = 0;
+    for line in output.split_inclusive('\n') {
+        if input_lines.peek() == Some(&line) {
+            input_lines.next();
+        } else {
+            assert!(matches!(line, "\n" | "\r\n"), "changed line {line:?}");
+            inserted += 1;
+        }
+    }
+    assert_eq!(input_lines.next(), None);
+    assert_eq!(inserted, added);
+}
+
+/// The source of the `document_view` acceptance test (`doc/rules.md` › Example).
+fn document_view() -> String {
+    source(&[
+        "fn document_view() {",
+        "    if let Restore::To(offset) = restore {",
+        "        area = area.vertical_scroll_offset(offset);",
+        "    }",
+        "    // The offset in logical pixels",
+        "    let y = match x {",
+        "        _ => 1,",
+        "    };",
+        "    let ctx = ui.ctx().clone();",
+        "    if ctx.will_discard() {",
+        "        // first in the branch",
+        "        restore = Restore::To(stored_offset);",
+        "        // Hides this pass",
+        "        ctx.request_discard(\"scroll position restore\");",
+        "    } else {",
+        "        y += 1;",
+        "    }",
+        "    let shown = ShownView {",
+        "        y,",
+        "    };",
+        "}",
+    ])
+}
+
+#[test]
+fn fix_inserts_empty_line_above_each_violation() {
+    let input = source(&[
+        "fn f() {",
+        "    if a {",
+        "        b();",
+        "    }",
+        "    c();",
+        "    // d",
+        "    e();",
+        "}",
+    ]);
+    let expected = source(&[
+        "fn f() {",
+        "    if a {",
+        "        b();",
+        "    }",
+        "",
+        "    c();",
+        "",
+        "    // d",
+        "    e();",
+        "}",
+    ]);
+    assert_eq!(fix(&input).unwrap(), Some(expected));
+}
+
+#[test]
+fn fix_inserts_on_first_line() {
+    let input = "fn f() {\n    if a {\n    }\n    b();\n}";
+    let expected = "fn f() {\n    if a {\n    }\n\n    b();\n}";
+    assert_eq!(fix(input).unwrap().as_deref(), Some(expected));
+}
+
+#[test]
+fn fix_returns_none_without_violations() {
+    let input = source(&["fn f() {", "    if a {", "    }", "", "    b();", "}"]);
+    assert_eq!(fix(&input).unwrap(), None);
+    assert_eq!(fix("").unwrap(), None);
+}
+
+#[test]
+fn fix_changes_nothing_else() {
+    let input = document_view();
+    let output = fix(&input).unwrap().unwrap();
+    assert_only_blank_lines_added(&input, &output, 4);
+}
+
+#[test]
+fn fix_both_rules_insert_one_line() {
+    let input = source(&[
+        "fn f() {",
+        "    if a {",
+        "    }",
+        "    // b",
+        "    c();",
+        "}",
+    ]);
+    let expected = source(&[
+        "fn f() {",
+        "    if a {",
+        "    }",
+        "",
+        "    // b",
+        "    c();",
+        "}",
+    ]);
+    assert_eq!(check(&input).unwrap().violations[0].rules, BOTH);
+    assert_eq!(fix(&input).unwrap(), Some(expected));
+}
+
+#[test]
+fn fix_crlf_line_endings() {
+    let input = "fn f() {\r\n    if a {\r\n    }\r\n    b();\r\n    // c\r\n}\r\n";
+    let expected =
+        "fn f() {\r\n    if a {\r\n    }\r\n\r\n    b();\r\n\r\n    // c\r\n}\r\n";
+    assert_eq!(fix(input).unwrap().as_deref(), Some(expected));
+}
+
+#[test]
+fn fix_is_idempotent_and_leaves_no_violations() {
+    for input in [document_view(), document_view().replace('\n', "\r\n")] {
+        let output = fix(&input).unwrap().unwrap();
+        assert_eq!(fix(&output).unwrap(), None);
+        assert_eq!(check(&output).unwrap().violations, []);
+    }
+}
+
+#[test]
+fn fix_leaves_skipped_blocks_alone() {
+    let input = source(&[
+        "fn clean() {",
+        "    if a {",
+        "    }",
+        "    b();",
+        "}",
+        "fn broken() {",
+        "    if c {",
+        "    }",
+        "    d();",
+        "    let = ;",
+        "}",
+    ]);
+    let output = fix(&input).unwrap().unwrap();
+    assert_eq!(output, input.replacen("    b();", "\n    b();", 1));
+}
