@@ -12,8 +12,9 @@ Command-line checker for Rust source that requires blank lines before and after 
 - `src/main.rs`: argument parsing, directory search, output, exit codes and the safe write, using only `std`.
 - `src/main/tests.rs`: the unit tests of `main.rs`, with files in a temporary directory.
 - `script/`: check scripts. Run them from the repository root.
+- `.rumdl.toml`: the rumdl settings for the Markdown check of `doc/`.
 - `.github/ISSUE_TEMPLATE/` and `.github/pull_request_template.md`: issue and PR templates.
-- `.github/workflows/ci.yml`: CI on pushes to `main` and on PRs. The `rust` job builds and runs the tests with coverage in one step, then runs the format and line length checks, unclump on its own `src/` (`cargo run --locked -- src/`) and clippy, and skips them until `Cargo.toml` exists. Tool versions are pinned in its `env`.
+- `.github/workflows/ci.yml`: CI on pushes to `main` and on PRs. The `rust` job builds and runs the tests with coverage in one step, then runs the format and line length checks, unclump on its own `src/` (`cargo run --locked -- src/`) and clippy, and skips them until `Cargo.toml` exists. The `spec` job runs `rumdl check` on the Markdown in `doc/`. Tool versions are pinned in its `env`.
 - `.githook/pre-commit` and `.claude/hook/format-rust.sh`: format Rust files on commit and after Claude Code edits them. The pre-commit hook also runs `cargo run -q --locked -- --fix` on the staged `.rs` files in `src/` and stages the result.
 
 ## Commands
@@ -25,6 +26,7 @@ Command-line checker for Rust source that requires blank lines before and after 
 - Format: `cargo fmt` (90-character width from `rustfmt.toml`). Check: `cargo fmt --check`
 - Line length check: `script/check-line-length.sh` (every tracked `.rs` file in `src/`, or the files given). rustfmt can't break comments and strings, so shorten those by hand.
 - Lint: `cargo clippy --all-targets -- -D warnings`
+- Markdown check: `rumdl check` checks the Markdown in `doc/` with the settings in `.rumdl.toml`, and `rumdl fmt` fixes what it can. It reports a line with more than one sentence but doesn't split it. After editing Markdown in `doc/`, run `rumdl fmt`, then `rumdl check`, and split any reported lines by hand.
 - Release builds: don't build release binaries or run `cargo install` unless the user asks. Debug builds (`cargo build`, `cargo test`) are enough for checking work.
 
 ## Workflow
@@ -54,6 +56,7 @@ Dependencies are crates (`[dependencies]`, `[dev-dependencies]` and `[build-depe
 ## Conventions
 
 - Line length: only Rust files in `src/` have a limit, 90 characters (`rustfmt.toml` and `script/check-line-length.sh`). Other files, such as Markdown, scripts and config, have none.
+- Markdown in `doc/` has one sentence per line, so diffs stay small.
 - Unit tests go in their own file, as in rustc: the source file declares only `#[cfg(test)] mod tests;`, and the tests are in the `tests.rs` that module path points to, `src/tests.rs` for `src/lib.rs` and `src/<module>/tests.rs` for `src/<module>.rs`. No inline `mod tests { … }` blocks.
 - Folder names are singular (`doc/`, `script/`). Names that a tool fixes stay as they are, for example `.github/workflows/`, `.github/ISSUE_TEMPLATE/`, `.claude/worktrees/` and `target/`.
 - Doc comments: document a `pub` item with `///` when its name and signature leave something out (side effects, what `None` means, errors, panics, the spec section behind it). Skip trivial items. Comment private code only to explain why.

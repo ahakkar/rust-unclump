@@ -1,0 +1,20 @@
+# rumdl formats and checks the Markdown in doc/. Run from the repository root:
+# `rumdl fmt` fixes structural rules and `rumdl check` checks.
+# Structural rules are auto-fixed, one sentence per line is only checked.
+
+[global]
+include = ["doc/**/*.md"]
+# MD018: its fix turns a line starting with "#100" into a heading.
+# MD034: its fix turns an example URL in the text into a link.
+disable = ["MD018", "MD034"]
+# Report lines with several sentences, but split them by hand. The fix can split
+# a line at a period that doesn't end a sentence, such as one inside code or bold.
+unfixable = ["MD013"]
+
+[MD013]
+# One sentence per line and no line length limit, so diffs stay small.
+line-length = 0
+reflow = true
+reflow-mode = "sentence-per-line"
+# Sentences may start with a lowercase name, such as unclump or tree-sitter.
+require-sentence-capital = false

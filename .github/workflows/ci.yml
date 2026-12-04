@@ -15,6 +15,7 @@ defaults:
 env:
   CARGO_TERM_COLOR: always
   CARGO_LLVM_COV_VERSION: 0.9.2
+  RUMDL_VERSION: 0.3.10
 
 jobs:
   rust:
@@ -85,3 +86,19 @@ jobs:
       - name: Lint
         if: steps.cargo.outputs.found == 'true'
         run: cargo clippy --all-targets --locked -- -D warnings
+
+  spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install rumdl
+        run: |
+          mkdir -p ~/rumdl
+          curl -fsSL "https://github.com/rvben/rumdl/releases/download/v$RUMDL_VERSION/rumdl-v$RUMDL_VERSION-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz -C ~/rumdl
+          echo "$HOME/rumdl" >> "$GITHUB_PATH"
+
+      # Only reports problems. It doesn't change the files.
+      - name: Markdown check
+        run: rumdl check
