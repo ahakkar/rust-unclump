@@ -1,17 +1,11 @@
-# unclump
+# unclump specification
 
-unclump is a small command-line checker for Rust source.
-It requires a blank line in two places where LLM-written code usually leaves one out:
-
-1. after a statement that ends with a code block (`if`, `match`, `loop`, …);
-2. before a comment that starts a new section of a block.
+This folder is the specification of unclump and the source of truth for its behaviour.
+The [README](../README.md) says what unclump does, and [rules.md](rules.md) has the exact rules.
 
 The rules are ports of StyleCop SA1513 and SA1515 (and Roslyn IDE2003) from C#.
 They only look at where statements, blocks and comments are.
 They never try to work out which lines belong together.
-
-It is a standalone binary, so a project can use it without changing its own build.
-The usual setup runs `--fix` from an agent hook and check mode in CI.
 
 ## Why a separate tool
 
