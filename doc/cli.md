@@ -50,7 +50,7 @@ If a file can't be read, the error is reported and the run continues with the ot
 
 ## Tests
 
-Unit tests in `lib.rs`, with the source as inline strings:
+Unit tests in `src/tests.rs`, the `tests` module of `lib.rs`, with the source as inline strings:
 
 - each row of the "ends with a block" table in [rules.md](rules.md)
 - each exemption, including trailing comments and single-line block statements
