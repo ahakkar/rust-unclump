@@ -23,7 +23,7 @@ Fix mode prints one line for each file it changed:
 src/view.rs: inserted 4 blank lines
 ```
 
-Warnings go to stderr, for example `src/view.rs:30: skipped block with syntax errors`. They don't change the exit code.
+Warnings go to stderr, for example `src/view.rs:30: skipped block with syntax errors`. There is one warning for each line in `Report::skipped`, so one syntax error gives one warning, not one for every block around it. They don't change the exit code.
 
 ## Exit codes
 
@@ -45,7 +45,7 @@ If a file can't be read, the error is reported and the run continues with the ot
 
 ## Code layout
 
-- `src/lib.rs`: `check(source: &str) -> Result<Vec<Violation>, ParseError>` and `fix(source: &str) -> Option<String>`, which returns `None` when nothing changes. `check` returns `Err` when the grammar fails to load, which `main.rs` turns into exit code 2. No I/O.
+- `src/lib.rs`: `check(source: &str) -> Result<Report, ParseError>` and `fix(source: &str) -> Option<String>`, which returns `None` when nothing changes. A `Report` has `violations: Vec<Violation>` and `skipped: Vec<usize>`, the 1-based lines of the skipped blocks that get a warning ([rules.md](rules.md#limitations)), sorted and without duplicates. `check` returns `Err` when the grammar fails to load, which `main.rs` turns into exit code 2. No I/O.
 - `src/main.rs`: argument parsing, directory search, output and exit codes. It uses only `std`.
 
 ## Tests
