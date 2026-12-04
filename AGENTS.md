@@ -1,6 +1,6 @@
 # unclump
 
-Command-line checker for Rust source that requires blank lines after statements ending with a block and before section comments, and can insert them with `--fix`. Built on tree-sitter, stable Rust, edition 2024. The specification is in `doc/`.
+Command-line checker for Rust source that requires blank lines before and after multi-line statements ending with a block and before section comments, and can insert them with `--fix`. Built on tree-sitter, stable Rust, edition 2024. The specification is in `doc/`.
 
 ## Files
 

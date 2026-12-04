@@ -11,12 +11,16 @@ const MATCH_BLOCK: &str = "match_block";
 const LINE_COMMENT: &str = "line_comment";
 const BLOCK_COMMENT: &str = "block_comment";
 const SEMICOLON: &str = ";";
+const ATTRIBUTE_ITEM: &str = "attribute_item";
 
-/// A rule from `doc/rules.md`.
+/// A rule from `doc/rules.md`. The order of the variants is the order of
+/// [`Violation::rules`] (`doc/cli.md` › Output).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rule {
     /// `doc/rules.md` › blank-after-block.
     BlankAfterBlock,
+    /// `doc/rules.md` › blank-before-block.
+    BlankBeforeBlock,
     /// `doc/rules.md` › blank-before-comment.
     BlankBeforeComment,
 }
@@ -26,6 +30,7 @@ impl Rule {
     pub fn name(self) -> &'static str {
         match self {
             Self::BlankAfterBlock => "blank-after-block",
+            Self::BlankBeforeBlock => "blank-before-block",
             Self::BlankBeforeComment => "blank-before-comment",
         }
     }
@@ -217,13 +222,22 @@ fn check_block(block: Node, source: &[u8], found: &mut Vec<(usize, Rule)>) {
             continue;
         }
         let line = b.start_position().row + 1;
-        if a.start_position().row < a_end && ends_with_block(a) {
+        if is_multi_line_block(a, source) {
             found.push((line, Rule::BlankAfterBlock));
+        }
+        if is_multi_line_block(b, source) && !is_comment(a) && a.kind() != ATTRIBUTE_ITEM
+        {
+            found.push((line, Rule::BlankBeforeBlock));
         }
         if is_comment(b) && !is_comment(a) {
             found.push((line, Rule::BlankBeforeComment));
         }
     }
+}
+
+/// Whether the node ends with a block and spans more than one row.
+fn is_multi_line_block(node: Node, source: &[u8]) -> bool {
+    node.start_position().row < end_row(node, source) && ends_with_block(node)
 }
 
 fn is_comment(node: Node) -> bool {

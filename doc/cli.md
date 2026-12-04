@@ -10,7 +10,7 @@ unclump [--fix] [PATH ...]
 
 ## Output
 
-Check mode prints one line per location to stdout, sorted by path and then line number. Line numbers start at 1. The reported line is the one that needs a blank line above it. If both rules apply to the same line, it is reported once with both rule names.
+Check mode prints one line per location to stdout, sorted by path and then line number. Line numbers start at 1. The reported line is the one that needs a blank line above it. If more than one rule applies to the same line, it is reported once with all their names, in the order `blank-after-block`, `blank-before-block`, `blank-before-comment`.
 
 ```text
 src/view.rs:21: missing blank line [blank-after-block, blank-before-comment]
@@ -20,7 +20,7 @@ src/view.rs:44: missing blank line [blank-after-block]
 Fix mode prints one line for each file it changed:
 
 ```text
-src/view.rs: inserted 4 blank lines
+src/view.rs: inserted 8 blank lines
 ```
 
 Warnings go to stderr, for example `src/view.rs:30: skipped block with syntax errors`. There is one warning for each line in `Report::skipped`, so one syntax error gives one warning, not one for every block around it. They don't change the exit code.
@@ -54,8 +54,9 @@ Unit tests in `src/tests.rs`, the `tests` module of `lib.rs`, with the source as
 
 - each row of the "ends with a block" table in [rules.md](rules.md)
 - each exemption, including trailing comments and single-line block statements
+- for blank-before-block: each statement kind in the "ends with a block" table after a touching statement, the exemptions (first sibling, after a comment, after an `attribute_item`, single-line block statement), a trailing comment on the sibling before, which doesn't exempt, and two touching block statements, which give one violation with `blank-after-block` and `blank-before-block`
 - a file with a syntax error
 - CRLF line endings
 - `fix` is idempotent, and `check` finds nothing after `fix`
 
-The acceptance test is the `document_view` function. `check` must report exactly the four lines listed in [rules.md](rules.md#example).
+The acceptance test is the `document_view` function. `check` must report exactly the eight lines listed in [rules.md](rules.md#example), and `fix` must insert exactly eight blank lines.
