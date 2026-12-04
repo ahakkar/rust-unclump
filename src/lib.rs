@@ -3,7 +3,45 @@
 use std::error::Error;
 use std::fmt;
 
-use tree_sitter::{LanguageError, Parser, Tree};
+use tree_sitter::{LanguageError, Node, Parser, Tree};
+
+/// Node kinds the rules rely on (`doc/rules.md` › Implementation notes).
+const BLOCK: &str = "block";
+const MATCH_BLOCK: &str = "match_block";
+const LINE_COMMENT: &str = "line_comment";
+const BLOCK_COMMENT: &str = "block_comment";
+const SEMICOLON: &str = ";";
+
+/// A rule from `doc/rules.md`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Rule {
+    /// `doc/rules.md` › blank-after-block.
+    BlankAfterBlock,
+}
+
+impl Rule {
+    /// The name used in the output, for example `blank-after-block`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::BlankAfterBlock => "blank-after-block",
+        }
+    }
+}
+
+impl fmt::Display for Rule {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// A line that needs a blank line above it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Violation {
+    /// 1-based line number.
+    pub line: usize,
+    /// The rules that apply to the line, sorted and without duplicates.
+    pub rules: Vec<Rule>,
+}
 
 /// Why [`parse`] produced no syntax tree.
 #[derive(Debug, PartialEq, Eq)]
@@ -52,41 +90,119 @@ pub fn parse(source: &str) -> Result<Tree, ParseError> {
     parser.parse(source, None).ok_or(ParseError::NoTree)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Checks Rust source against the rules and returns the violations sorted by line,
+/// one per line.
+///
+/// # Errors
+///
+/// The errors of [`parse`].
+pub fn check(source: &str) -> Result<Vec<Violation>, ParseError> {
+    let tree = parse(source)?;
+    Ok(check_tree(&tree, source))
+}
 
-    #[test]
-    fn parse_finds_block() {
-        let tree = parse("fn f() {\n    if x {\n        y();\n    }\n}\n").unwrap();
-        let root = tree.root_node();
-        assert!(!root.has_error());
-        let mut cursor = root.walk();
-        let function = root.named_children(&mut cursor).next().unwrap();
-        assert_eq!(function.kind(), "function_item");
-        let body = function.child_by_field_name("body").unwrap();
-        assert_eq!(body.kind(), "block");
-        assert_eq!(body.start_position().row, 0);
-        assert_eq!(body.end_position().row, 4);
+/// Runs the rules on every `block` in the tree, nested ones included.
+fn check_tree(tree: &Tree, source: &str) -> Vec<Violation> {
+    let mut found = Vec::new();
+    let mut cursor = tree.walk();
+    'walk: loop {
+        let node = cursor.node();
+        if node.kind() == BLOCK {
+            check_block(node, source.as_bytes(), &mut found);
+        }
+        if cursor.goto_first_child() || cursor.goto_next_sibling() {
+            continue;
+        }
+        loop {
+            if !cursor.goto_parent() {
+                break 'walk;
+            }
+            if cursor.goto_next_sibling() {
+                break;
+            }
+        }
     }
+    group_by_line(found)
+}
 
-    #[test]
-    fn parse_keeps_syntax_errors_in_tree() {
-        let tree = parse("fn f() {\n    if x {\n}\n").unwrap();
-        assert!(tree.root_node().has_error());
+/// Compares the siblings of one block, skipping trailing comments.
+fn check_block(block: Node, source: &[u8], found: &mut Vec<(usize, Rule)>) {
+    let mut cursor = block.walk();
+    let mut siblings = Vec::new();
+    let mut previous_end = None;
+    for node in block.named_children(&mut cursor) {
+        let trailing =
+            is_comment(node) && previous_end == Some(node.start_position().row);
+        previous_end = Some(end_row(node, source));
+        if !trailing {
+            siblings.push(node);
+        }
     }
-
-    #[test]
-    fn parse_error_messages() {
-        let language = ParseError::Language(LanguageError::NotParseable);
-        assert!(
-            language
-                .to_string()
-                .starts_with("failed to load the Rust grammar: ")
-        );
-        assert!(language.source().is_some());
-        let no_tree = ParseError::NoTree;
-        assert_eq!(no_tree.to_string(), "the parser returned no syntax tree");
-        assert!(no_tree.source().is_none());
+    for pair in siblings.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let a_end = end_row(a, source);
+        let touching = b.start_position().row == a_end + 1;
+        if touching && a.start_position().row < a_end && ends_with_block(a) {
+            found.push((b.start_position().row + 1, Rule::BlankAfterBlock));
+        }
     }
 }
+
+fn is_comment(node: Node) -> bool {
+    matches!(node.kind(), LINE_COMMENT | BLOCK_COMMENT)
+}
+
+/// The row of the node's last byte that isn't `\n` or `\r`. The grammar puts the
+/// newline after a doc comment inside the comment, which would end it on the next row.
+fn end_row(node: Node, source: &[u8]) -> usize {
+    let range = &source[node.start_byte()..node.end_byte()];
+    let content_len = range
+        .iter()
+        .rposition(|byte| !matches!(byte, b'\n' | b'\r'))
+        .map_or(0, |last| last + 1);
+    let newlines = range[content_len..]
+        .iter()
+        .filter(|&&byte| byte == b'\n')
+        .count();
+    node.end_position().row - newlines
+}
+
+/// Follows the last child, skipping a final `;`, until it reaches a `block` or
+/// `match_block` (`doc/rules.md` › Terms).
+fn ends_with_block(node: Node) -> bool {
+    let mut node = node;
+    loop {
+        if matches!(node.kind(), BLOCK | MATCH_BLOCK) {
+            return true;
+        }
+        let count = node.child_count();
+        let mut last = count.checked_sub(1).and_then(|index| node.child(index));
+        if last.is_some_and(|child| child.kind() == SEMICOLON) {
+            last = count.checked_sub(2).and_then(|index| node.child(index));
+        }
+        match last {
+            Some(child) => node = child,
+            None => return false,
+        }
+    }
+}
+
+/// Merges `(line, rule)` pairs into one violation per line, sorted by line.
+fn group_by_line(mut found: Vec<(usize, Rule)>) -> Vec<Violation> {
+    found.sort_unstable();
+    found.dedup();
+    let mut violations: Vec<Violation> = Vec::new();
+    for (line, rule) in found {
+        match violations.last_mut() {
+            Some(last) if last.line == line => last.rules.push(rule),
+            _ => violations.push(Violation {
+                line,
+                rules: vec![rule],
+            }),
+        }
+    }
+    violations
+}
+
+#[cfg(test)]
+mod tests;
