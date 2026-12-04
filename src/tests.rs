@@ -763,31 +763,124 @@ fn assert_only_blank_lines_added(input: &str, output: &str, added: usize) {
     assert_eq!(inserted, added);
 }
 
-/// The source of the `document_view` acceptance test (`doc/rules.md` › Example).
-fn document_view() -> String {
-    source(&[
-        "fn document_view() {",
-        "    if let Restore::To(offset) = restore {",
-        "        area = area.vertical_scroll_offset(offset);",
-        "    }",
-        "    // The offset in logical pixels",
-        "    let y = match x {",
-        "        _ => 1,",
-        "    };",
-        "    let ctx = ui.ctx().clone();",
-        "    if ctx.will_discard() {",
-        "        // first in the branch",
-        "        restore = Restore::To(stored_offset);",
-        "        // Hides this pass",
-        "        ctx.request_discard(\"scroll position restore\");",
-        "    } else {",
-        "        y += 1;",
-        "    }",
-        "    let shown = ShownView {",
-        "        y,",
-        "    };",
-        "}",
-    ])
+/// The `document_view` function of the acceptance test (`doc/rules.md` › Example). The
+/// raw string starts with a newline only so that its first line fits the line length
+/// limit, and [`document_view`] drops it.
+const DOCUMENT_VIEW: &str = r#"
+/// The document in the tab's mode. When the tab becomes visible or its mode changes, it
+/// restores the mode's stored scroll position, once. After that, it reports each change
+/// of the position as [`Action::Scrolled`] (P-2).
+fn document_view(
+    ui: &mut egui::Ui,
+    tab: &Tab,
+    document: &Document,
+    caches: &mut Caches,
+    actions: &mut Vec<Action>,
+) {
+    let shown = ui.data(|data| data.get_temp::<ShownView>(shown_view_id()));
+    let same = |shown: &ShownView| shown.path == document.path && shown.mode == tab.mode;
+    let mut restore = shown
+        .filter(same)
+        .map_or(Restore::Pending, |shown| shown.restore);
+    let mut area = scroll_area(document, tab.mode);
+    if let Restore::To(offset) = restore {
+        area = area.vertical_scroll_offset(offset);
+        restore = Restore::Done;
+    }
+    // The offset in logical pixels, the position it is at, and the offset that shows
+    // the stored position.
+    let (offset, position, stored_offset) = match tab.mode {
+        Mode::Rendered => {
+            let area = rendered_view(ui, area, document, caches);
+            let offset = area.state.clamped_offset().y;
+            let height = area.content_size.y;
+            let fraction = ScrollPosition::Fraction(fraction_at(offset, height));
+            let stored = f32::from(tab.scroll.fraction) / f32::from(FRACTION_STEPS);
+            (offset, fraction, within(&area, stored * height))
+        }
+        Mode::Raw => {
+            let area = raw_view(ui, area, document);
+            let offset = area.state.clamped_offset().y;
+            let RawText { galley, top } = &area.inner;
+            let line = ScrollPosition::Line(line_at(galley, offset - top));
+            (
+                offset,
+                line,
+                within(&area, top + line_top(galley, tab.scroll.line)),
+            )
+        }
+    };
+    let ctx = ui.ctx().clone();
+    if ctx.will_discard() {
+        // egui shows this pass again, such as for the first pass of a table, whose
+        // layout isn't right yet.
+    } else if restore == Restore::Pending && offset != stored_offset {
+        restore = Restore::To(stored_offset);
+        // Hides this pass, which shows the content at the old offset. When egui has
+        // done all the passes it allows, the next frame shows the new offset instead.
+        ctx.request_discard("scroll position restore");
+        if !ctx.will_discard() {
+            ctx.request_repaint();
+        }
+    } else {
+        restore = Restore::Done;
+        if position != tab.scroll.get(tab.mode) {
+            actions.push(Action::Scrolled(document.path.clone(), position));
+        }
+    }
+    let shown = ShownView {
+        path: document.path.clone(),
+        mode: tab.mode,
+        restore,
+    };
+    ui.data_mut(|data| data.insert_temp(shown_view_id(), shown));
+}
+"#;
+
+/// [`DOCUMENT_VIEW`] without its first newline, so that line 1 is the `///` line.
+fn document_view() -> &'static str {
+    &DOCUMENT_VIEW[1..]
+}
+
+#[test]
+fn acceptance_document_view() {
+    let input = document_view();
+    assert!(!parse(input).unwrap().root_node().has_error());
+    let lines: Vec<&str> = input.lines().collect();
+    let line = |number: usize| lines[number - 1].trim_start();
+    // Reported.
+    assert!(line(21).starts_with("// The offset in logical pixels"));
+    assert_eq!(line(44), "let ctx = ui.ctx().clone();");
+    assert!(line(50).starts_with("// Hides this pass"));
+    assert_eq!(line(62), "let shown = ShownView {");
+    // Not reported: the comment first in a branch, the line after a method chain that
+    // ends with `)`, and the line after a struct literal.
+    assert!(line(46).starts_with("// egui shows this pass again"));
+    assert_eq!(line(16), "let mut area = scroll_area(document, tab.mode);");
+    assert!(line(67).starts_with("ui.data_mut("));
+
+    let report = check(input).unwrap();
+    let after_block = || vec![Rule::BlankAfterBlock];
+    let expected = [
+        (21, BOTH.to_vec()),
+        (44, after_block()),
+        (50, vec![Rule::BlankBeforeComment]),
+        (62, after_block()),
+    ]
+    .map(|(line, rules)| Violation { line, rules });
+    assert_eq!(report.violations, expected);
+    assert_eq!(report.skipped, []);
+
+    let output = fix(input).unwrap().unwrap();
+    let mut expected = String::new();
+    for (index, line) in input.split_inclusive('\n').enumerate() {
+        if [21, 44, 50, 62].contains(&(index + 1)) {
+            expected.push('\n');
+        }
+        expected.push_str(line);
+    }
+    assert_eq!(output, expected);
+    assert_eq!(check(&output).unwrap().violations, []);
 }
 
 #[test]
@@ -834,8 +927,8 @@ fn fix_returns_none_without_violations() {
 #[test]
 fn fix_changes_nothing_else() {
     let input = document_view();
-    let output = fix(&input).unwrap().unwrap();
-    assert_only_blank_lines_added(&input, &output, 4);
+    let output = fix(input).unwrap().unwrap();
+    assert_only_blank_lines_added(input, &output, 4);
 }
 
 #[test]
@@ -871,7 +964,10 @@ fn fix_crlf_line_endings() {
 
 #[test]
 fn fix_is_idempotent_and_leaves_no_violations() {
-    for input in [document_view(), document_view().replace('\n', "\r\n")] {
+    for input in [
+        document_view().to_string(),
+        document_view().replace('\n', "\r\n"),
+    ] {
         let output = fix(&input).unwrap().unwrap();
         assert_eq!(fix(&output).unwrap(), None);
         assert_eq!(check(&output).unwrap().violations, []);
