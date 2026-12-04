@@ -45,7 +45,7 @@ If a file can't be read, the error is reported and the run continues with the ot
 
 ## Code layout
 
-- `src/lib.rs`: `check(source: &str) -> Result<Report, ParseError>` and `fix(source: &str) -> Option<String>`, which returns `None` when nothing changes. A `Report` has `violations: Vec<Violation>` and `skipped: Vec<usize>`, the 1-based lines of the skipped blocks that get a warning ([rules.md](rules.md#limitations)), sorted and without duplicates. `check` returns `Err` when the grammar fails to load, which `main.rs` turns into exit code 2. No I/O.
+- `src/lib.rs`: `check(source: &str) -> Result<Report, ParseError>` and `fix(source: &str) -> Result<Option<String>, ParseError>`, which returns `Ok(None)` when nothing changes. A `Report` has `violations: Vec<Violation>` and `skipped: Vec<usize>`, the 1-based lines of the skipped blocks that get a warning ([rules.md](rules.md#limitations)), sorted and without duplicates. Both return `Err` when the grammar fails to load, which `main.rs` turns into exit code 2. No I/O.
 - `src/main.rs`: argument parsing, directory search, output and exit codes. It uses only `std`.
 
 ## Tests
