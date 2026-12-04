@@ -44,6 +44,11 @@ fn flagged(lines: &[&str]) -> Vec<usize> {
     flagged_by(Rule::BlankAfterBlock, lines)
 }
 
+/// [`flagged_by`] for blank-before-block.
+fn flagged_before(lines: &[&str]) -> Vec<usize> {
+    flagged_by(Rule::BlankBeforeBlock, lines)
+}
+
 /// [`flagged_by`] for blank-before-comment.
 fn flagged_comments(lines: &[&str]) -> Vec<usize> {
     flagged_by(Rule::BlankBeforeComment, lines)
@@ -62,7 +67,9 @@ fn violations(lines: &[&str]) -> Vec<(usize, Vec<Rule>)> {
         .collect()
 }
 
-const BOTH: [Rule; 2] = [Rule::BlankAfterBlock, Rule::BlankBeforeComment];
+const AFTER_BLOCK_BEFORE_COMMENT: [Rule; 2] =
+    [Rule::BlankAfterBlock, Rule::BlankBeforeComment];
+const AFTER_AND_BEFORE_BLOCK: [Rule; 2] = [Rule::BlankAfterBlock, Rule::BlankBeforeBlock];
 
 #[test]
 fn check_reports_line_and_rule() {
@@ -78,6 +85,8 @@ fn check_reports_line_and_rule() {
 fn rule_names() {
     assert_eq!(Rule::BlankAfterBlock.name(), "blank-after-block");
     assert_eq!(Rule::BlankAfterBlock.to_string(), "blank-after-block");
+    assert_eq!(Rule::BlankBeforeBlock.name(), "blank-before-block");
+    assert_eq!(Rule::BlankBeforeBlock.to_string(), "blank-before-block");
     assert_eq!(Rule::BlankBeforeComment.name(), "blank-before-comment");
     assert_eq!(Rule::BlankBeforeComment.to_string(), "blank-before-comment");
 }
@@ -89,6 +98,7 @@ fn group_by_line_merges_and_sorts() {
         (3, Rule::BlankAfterBlock),
         (7, Rule::BlankAfterBlock),
         (7, Rule::BlankBeforeComment),
+        (7, Rule::BlankBeforeBlock),
     ];
     let lines: Vec<_> = group_by_line(found)
         .into_iter()
@@ -96,7 +106,17 @@ fn group_by_line_merges_and_sorts() {
         .collect();
     assert_eq!(
         lines,
-        [(3, vec![Rule::BlankAfterBlock]), (7, BOTH.to_vec())]
+        [
+            (3, vec![Rule::BlankAfterBlock]),
+            (
+                7,
+                vec![
+                    Rule::BlankAfterBlock,
+                    Rule::BlankBeforeBlock,
+                    Rule::BlankBeforeComment
+                ]
+            )
+        ]
     );
 }
 
@@ -185,7 +205,13 @@ fn loop_unsafe_and_fn_end_with_block() {
         "    d();",
         "}",
     ];
-    assert_eq!(flagged(&lines), [5, 8, 11]);
+    let both = AFTER_AND_BEFORE_BLOCK.to_vec();
+    let expected = [
+        (5, both.clone()),
+        (8, both),
+        (11, vec![Rule::BlankAfterBlock]),
+    ];
+    assert_eq!(violations(&lines), expected);
 }
 
 #[test]
@@ -210,7 +236,15 @@ fn other_block_kinds_end_with_block() {
         "    e();",
         "}",
     ];
-    assert_eq!(flagged(&lines), [5, 8, 11, 14, 17]);
+    let both = AFTER_AND_BEFORE_BLOCK.to_vec();
+    let expected = [
+        (5, both.clone()),
+        (8, both.clone()),
+        (11, both.clone()),
+        (14, both),
+        (17, vec![Rule::BlankAfterBlock]),
+    ];
+    assert_eq!(violations(&lines), expected);
 }
 
 #[test]
@@ -268,6 +302,7 @@ fn last_sibling_is_exempt() {
     let lines = [
         "fn f() {",
         "    a();",
+        "",
         "    if b {",
         "        c();",
         "    }",
@@ -297,7 +332,7 @@ fn same_row_is_not_touching() {
 }
 
 #[test]
-fn block_statement_after_statement_needs_no_blank() {
+fn block_statement_after_statement() {
     let lines = [
         "fn f() {",
         "    a();",
@@ -306,7 +341,155 @@ fn block_statement_after_statement_needs_no_blank() {
         "    }",
         "}",
     ];
-    assert_eq!(flagged(&lines), []);
+    assert_eq!(flagged_before(&lines), [3]);
+}
+
+#[test]
+fn before_block_for_each_kind() {
+    // Each multi-line statement touches `a();` above it and is the last sibling.
+    let ends_with_block: [&[&str]; 7] = [
+        &[
+            "    if b {",
+            "        c();",
+            "    } else {",
+            "        d();",
+            "    }",
+        ],
+        &["    let x = match y {", "        _ => 1,", "    };"],
+        &["    let Some(v) = o else {", "        return;", "    };"],
+        &["    let g = |x| {", "        x + 1", "    };"],
+        &["    loop {", "        b();", "    }"],
+        &["    unsafe {", "        b();", "    }"],
+        &["    fn inner() {", "        b();", "    }"],
+    ];
+    let other: [&[&str]; 3] = [
+        &["    let s = S {", "        b: 1,", "    };"],
+        &[
+            "    items.iter().for_each(|x| {",
+            "        y(x);",
+            "    });",
+        ],
+        &["    let v = vec![", "        1,", "    ];"],
+    ];
+    let lines = |statement: &[&'static str]| {
+        let mut lines = vec!["fn f() {", "    a();"];
+        lines.extend(statement);
+        lines.push("}");
+        lines
+    };
+    for statement in ends_with_block {
+        assert_eq!(flagged_before(&lines(statement)), [3], "{statement:?}");
+    }
+    for statement in other {
+        assert_eq!(flagged_before(&lines(statement)), [], "{statement:?}");
+    }
+}
+
+#[test]
+fn block_statement_first_sibling_is_exempt() {
+    let lines = [
+        "fn f() {",
+        "    if a {",
+        "        loop {",
+        "            b();",
+        "        }",
+        "    }",
+        "}",
+    ];
+    assert_eq!(flagged_before(&lines), []);
+}
+
+#[test]
+fn block_statement_after_comment_is_exempt() {
+    let lines = [
+        "fn f() {",
+        "    a();",
+        "",
+        "    // why",
+        "    if b {",
+        "        c();",
+        "    }",
+        "",
+        "    /* why */",
+        "    let x = match y {",
+        "        _ => 1,",
+        "    };",
+        "",
+        "    /// doc",
+        "    fn inner() {",
+        "        d();",
+        "    }",
+        "}",
+    ];
+    assert_eq!(flagged_before(&lines), []);
+}
+
+#[test]
+fn block_statement_after_attribute_is_exempt() {
+    let lines = [
+        "fn f() {",
+        "    a();",
+        "    #[allow(unused)]",
+        "    let x = match y {",
+        "        _ => 1,",
+        "    };",
+        "}",
+    ];
+    assert_eq!(flagged_before(&lines), []);
+}
+
+#[test]
+fn single_line_block_statement_after_statement_is_exempt() {
+    let lines = [
+        "fn f() {",
+        "    a();",
+        "    let x = if b { 1 } else { 2 };",
+        "    if c { d(); }",
+        "}",
+    ];
+    assert_eq!(flagged_before(&lines), []);
+}
+
+#[test]
+fn trailing_comment_does_not_exempt_block_statement() {
+    let lines = [
+        "fn f() {",
+        "    a(); // why",
+        "    if b {",
+        "        c();",
+        "    }",
+        "}",
+    ];
+    assert_eq!(flagged_before(&lines), [3]);
+}
+
+#[test]
+fn touching_block_statements_give_one_violation() {
+    let lines = [
+        "fn f() {",
+        "    if a {",
+        "        b();",
+        "    }",
+        "    while c {",
+        "        d();",
+        "    }",
+        "}",
+    ];
+    assert_eq!(violations(&lines), [(5, AFTER_AND_BEFORE_BLOCK.to_vec())]);
+}
+
+#[test]
+fn blank_line_already_before_block_statement() {
+    let lines = [
+        "fn f() {",
+        "    a();",
+        "",
+        "    if b {",
+        "        c();",
+        "    }",
+        "}",
+    ];
+    assert_eq!(flagged_before(&lines), []);
 }
 
 #[test]
@@ -445,7 +628,11 @@ fn trailing_comment_after_other_statement_is_skipped() {
         "    d();",
         "}",
     ];
-    assert_eq!(flagged(&lines), [6]);
+    let expected = [
+        (3, vec![Rule::BlankBeforeBlock]),
+        (6, vec![Rule::BlankAfterBlock]),
+    ];
+    assert_eq!(violations(&lines), expected);
 }
 
 #[test]
@@ -459,7 +646,10 @@ fn comment_after_block_gets_both_rules() {
         "    c();",
         "}",
     ];
-    assert_eq!(violations(&lines), [(5, BOTH.to_vec())]);
+    assert_eq!(
+        violations(&lines),
+        [(5, AFTER_BLOCK_BEFORE_COMMENT.to_vec())]
+    );
 }
 
 #[test]
@@ -473,7 +663,10 @@ fn doc_comment_ends_before_its_newline() {
         "    c();",
         "}",
     ];
-    assert_eq!(violations(&lines), [(5, BOTH.to_vec())]);
+    assert_eq!(
+        violations(&lines),
+        [(5, AFTER_BLOCK_BEFORE_COMMENT.to_vec())]
+    );
 }
 
 #[test]
@@ -541,6 +734,7 @@ fn first_sibling_comment_is_exempt() {
         "fn f() {",
         "    // first",
         "    a();",
+        "",
         "    if b {",
         "        /* first */",
         "        c();",
@@ -619,7 +813,11 @@ fn document_view_comment_lines() {
         "    }",
         "}",
     ];
-    let expected = [(5, BOTH.to_vec()), (10, vec![Rule::BlankBeforeComment])];
+    let expected = [
+        (5, AFTER_BLOCK_BEFORE_COMMENT.to_vec()),
+        (7, vec![Rule::BlankBeforeBlock]),
+        (10, vec![Rule::BlankBeforeComment]),
+    ];
     assert_eq!(violations(&lines), expected);
 }
 
@@ -849,22 +1047,33 @@ fn acceptance_document_view() {
     let lines: Vec<&str> = input.lines().collect();
     let line = |number: usize| lines[number - 1].trim_start();
     // Reported.
+    assert_eq!(line(17), "if let Restore::To(offset) = restore {");
     assert!(line(21).starts_with("// The offset in logical pixels"));
     assert_eq!(line(44), "let ctx = ui.ctx().clone();");
+    assert_eq!(line(45), "if ctx.will_discard() {");
     assert!(line(50).starts_with("// Hides this pass"));
+    assert_eq!(line(53), "if !ctx.will_discard() {");
+    assert_eq!(line(58), "if position != tab.scroll.get(tab.mode) {");
     assert_eq!(line(62), "let shown = ShownView {");
-    // Not reported: the comment first in a branch, the line after a method chain that
-    // ends with `)`, and the line after a struct literal.
+    // Not reported: the `match` statement right after its comment, the comment first
+    // in a branch, the line after a method chain that ends with `)`, and the line
+    // after a struct literal.
+    assert!(line(23).starts_with("let (offset, position, stored_offset) = match"));
     assert!(line(46).starts_with("// egui shows this pass again"));
     assert_eq!(line(16), "let mut area = scroll_area(document, tab.mode);");
     assert!(line(67).starts_with("ui.data_mut("));
 
     let report = check(input).unwrap();
     let after_block = || vec![Rule::BlankAfterBlock];
+    let before_block = || vec![Rule::BlankBeforeBlock];
     let expected = [
-        (21, BOTH.to_vec()),
+        (17, before_block()),
+        (21, AFTER_BLOCK_BEFORE_COMMENT.to_vec()),
         (44, after_block()),
+        (45, before_block()),
         (50, vec![Rule::BlankBeforeComment]),
+        (53, before_block()),
+        (58, before_block()),
         (62, after_block()),
     ]
     .map(|(line, rules)| Violation { line, rules });
@@ -874,7 +1083,7 @@ fn acceptance_document_view() {
     let output = fix(input).unwrap().unwrap();
     let mut expected = String::new();
     for (index, line) in input.split_inclusive('\n').enumerate() {
-        if [21, 44, 50, 62].contains(&(index + 1)) {
+        if [17, 21, 44, 45, 50, 53, 58, 62].contains(&(index + 1)) {
             expected.push('\n');
         }
         expected.push_str(line);
@@ -918,6 +1127,34 @@ fn fix_inserts_on_first_line() {
 }
 
 #[test]
+fn fix_inserts_blank_lines_around_block_statement() {
+    let input = source(&[
+        "fn f() {",
+        "    a();",
+        "    if b {",
+        "        c();",
+        "    }",
+        "    d();",
+        "}",
+    ]);
+    let expected = source(&[
+        "fn f() {",
+        "    a();",
+        "",
+        "    if b {",
+        "        c();",
+        "    }",
+        "",
+        "    d();",
+        "}",
+    ]);
+    let output = fix(&input).unwrap().unwrap();
+    assert_eq!(output, expected);
+    assert_eq!(fix(&output).unwrap(), None);
+    assert_eq!(check(&output).unwrap().violations, []);
+}
+
+#[test]
 fn fix_returns_none_without_violations() {
     let input = source(&["fn f() {", "    if a {", "    }", "", "    b();", "}"]);
     assert_eq!(fix(&input).unwrap(), None);
@@ -928,7 +1165,7 @@ fn fix_returns_none_without_violations() {
 fn fix_changes_nothing_else() {
     let input = document_view();
     let output = fix(input).unwrap().unwrap();
-    assert_only_blank_lines_added(input, &output, 4);
+    assert_only_blank_lines_added(input, &output, 8);
 }
 
 #[test]
@@ -950,7 +1187,10 @@ fn fix_both_rules_insert_one_line() {
         "    c();",
         "}",
     ]);
-    assert_eq!(check(&input).unwrap().violations[0].rules, BOTH);
+    assert_eq!(
+        check(&input).unwrap().violations[0].rules,
+        AFTER_BLOCK_BEFORE_COMMENT
+    );
     assert_eq!(fix(&input).unwrap(), Some(expected));
 }
 
