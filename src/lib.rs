@@ -115,6 +115,43 @@ pub fn check(source: &str) -> Result<Report, ParseError> {
     Ok(check_tree(&tree, source))
 }
 
+/// Inserts an empty line above each line that [`check`] reports, and returns the
+/// result, or `None` if there are no violations (`doc/cli.md` › Fix behaviour).
+/// Blocks with syntax errors are left alone, because `check` skips them.
+///
+/// # Errors
+///
+/// The errors of [`parse`].
+pub fn fix(source: &str) -> Result<Option<String>, ParseError> {
+    let report = check(source)?;
+    Ok(insert_blank_lines(source, &report.violations))
+}
+
+/// Inserts an empty line above each violation's line, from the bottom up so that
+/// each insertion leaves the earlier offsets unchanged. The line ending is `\r\n` if
+/// the source has one, and `\n` otherwise.
+fn insert_blank_lines(source: &str, violations: &[Violation]) -> Option<String> {
+    if violations.is_empty() {
+        return None;
+    }
+    let newline = if source.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let line_starts: Vec<usize> = std::iter::once(0)
+        .chain(source.match_indices('\n').map(|(index, _)| index + 1))
+        .collect();
+    let mut fixed = source.to_owned();
+    for violation in violations.iter().rev() {
+        // A violation's line is where a node starts, so it is always in the source.
+        if let Some(&start) = line_starts.get(violation.line - 1) {
+            fixed.insert_str(start, newline);
+        }
+    }
+    Some(fixed)
+}
+
 /// Runs the rules on every `block` in the tree without a syntax error, nested ones
 /// included, and finds the innermost block around each error.
 fn check_tree(tree: &Tree, source: &str) -> Report {
