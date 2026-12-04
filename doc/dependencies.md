@@ -27,6 +27,7 @@ Candidates if the tool grows (not part of version 1):
 
 - `jq`: the Claude Code hook uses it to read the edited file's path from the hook's JSON input. See [usage.md](usage.md).
 - rustfmt: runs before unclump. unclump doesn't call it.
+- rumdl (MIT licence): checks the Markdown in `doc/` with the settings in `.rumdl.toml`, one sentence per line. The version is pinned in CI. Only the spec uses it, not unclump.
 
 ## Upgrading the grammar
 
