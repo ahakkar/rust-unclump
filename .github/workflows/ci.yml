@@ -77,6 +77,11 @@ jobs:
         if: steps.cargo.outputs.found == 'true'
         run: script/check-line-length.sh
 
+      # unclump checks its own source, as doc/usage.md recommends for other projects.
+      - name: Blank line check
+        if: steps.cargo.outputs.found == 'true'
+        run: cargo run --locked -- src/
+
       - name: Lint
         if: steps.cargo.outputs.found == 'true'
         run: cargo clippy --all-targets --locked -- -D warnings

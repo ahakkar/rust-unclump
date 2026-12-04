@@ -31,7 +31,7 @@ To leave files out, pass only the files you want, for example by filtering `git 
 
 ## Claude Code hook
 
-The hook runs `--fix` on every `.rs` file the agent writes or edits, so the model never has to follow the rule itself. To cover every project on the machine, put it in `~/.claude/settings.json`. To share it through a project's repository, put it in that project's `.claude/settings.json`.
+The hook runs `--fix` on every `.rs` file the agent writes or edits, so the model never has to follow the rule itself. It rewrites the files without asking, so keep the project under version control. To cover every project on the machine, put it in `~/.claude/settings.json`. To share it through a project's repository, put it in that project's `.claude/settings.json`.
 
 ```json
 {
