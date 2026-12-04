@@ -34,3 +34,4 @@ A standalone binary built on tree-sitter needs none of these.
 - [cli.md](cli.md): command line, output, exit codes, fix behaviour, code layout, tests
 - [dependencies.md](dependencies.md): crates and tools needed to build and run it
 - [usage.md](usage.md): installing it, the agent hook, the pre-commit hook, CI
+- [release.md](release.md): publishing a version on crates.io and tagging it
