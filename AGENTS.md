@@ -5,6 +5,7 @@ Command-line checker for Rust source that requires blank lines before and after 
 ## Files
 
 - `README.md`: short description of the repository, for human readers.
+- `LICENSE`: the MIT licence. `Cargo.toml` names it in `license`.
 - `doc/`: the specification and source of truth. `doc/README.md` lists the chapters: rules, command line (with code layout and required tests), dependencies and usage. The backlog is GitHub issues, not a file.
 - `src/lib.rs`: `check` and `fix`, no I/O.
 - `src/tests.rs`: the unit tests of `lib.rs`, with the Rust source as strings, as `doc/cli.md` › Tests lists.

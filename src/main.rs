@@ -20,9 +20,16 @@ const USAGE: &str = "Usage: unclump [--fix] [PATH ...]";
 const HELP: &str = "\
 Usage: unclump [--fix] [PATH ...]
 
-Checks that Rust source has a blank line after each statement that ends with a
-block and before each comment that starts a section, and with --fix inserts the
-missing ones.
+Checks that Rust source has blank lines in these places, and with --fix inserts
+the missing ones:
+
+  blank-after-block     after a multi-line statement that ends with a block,
+                        unless it is the last one in its block
+  blank-before-block    before a multi-line statement that ends with a block,
+                        unless it is the first one in its block or follows a
+                        comment or an attribute
+  blank-before-comment  before a comment, unless it is the first one in its
+                        block, follows another comment or is a trailing comment
 
 Arguments:
   [PATH ...]  Files or directories to check, `.` if none are given. Directories
