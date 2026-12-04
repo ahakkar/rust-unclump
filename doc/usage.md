@@ -2,11 +2,19 @@
 
 ## Install
 
-Build it once and install the binary into `~/.cargo/bin`:
+Build it once and install the binary into `~/.cargo/bin`, either straight from the repository:
 
 ```sh
-cargo install --path path/to/unclump
+cargo install --locked --git https://github.com/ahakkar/rust-unclump
 ```
+
+or from a local clone:
+
+```sh
+cargo install --locked --path path/to/rust-unclump
+```
+
+`--locked` builds with the crate versions in `Cargo.lock`. Building needs stable Rust and a C compiler ([dependencies.md](dependencies.md#build-requirements)).
 
 Other projects don't add it as a dependency. They only call the binary.
 
@@ -55,6 +63,26 @@ unclump "$f" >&2 || exit 2
 
 This costs an extra model turn whenever a violation turns up, so `--fix` is the recommended setup.
 
+## Git pre-commit hook
+
+This hook fails the commit when a staged `.rs` file is missing blank lines. Save it as `.git/hooks/pre-commit` and make it executable (`chmod +x .git/hooks/pre-commit`). If the project sets `core.hooksPath`, git runs the `pre-commit` script in that folder instead, so add the check there.
+
+```bash
+#!/usr/bin/env bash
+# Fails the commit when a staged .rs file is missing blank lines.
+set -euo pipefail
+
+mapfile -d '' files < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.rs')
+(( ${#files[@]} )) || exit 0
+
+if ! unclump -- "${files[@]}"; then
+    echo "Run 'unclump --fix' on these files and stage them again." >&2
+    exit 1
+fi
+```
+
+The hook checks the files as they are in the working tree, not the staged copies. After `unclump --fix`, stage the files again with `git add` before committing.
+
 ## CI
 
 Check mode fails the build when blank lines are missing. As a GitHub Actions step:
@@ -62,7 +90,7 @@ Check mode fails the build when blank lines are missing. As a GitHub Actions ste
 ```yaml
 - name: Check blank lines
   run: |
-    cargo install --locked --git <unclump-repo-url>
+    cargo install --locked --git https://github.com/ahakkar/rust-unclump
     unclump $(git ls-files '*.rs')
 ```
 

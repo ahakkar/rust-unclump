@@ -24,4 +24,4 @@ rustfmt doesn't add blank lines, and its maintainers don't accept options based 
 - [rules.md](rules.md): exact rule definitions, exemptions, limitations
 - [cli.md](cli.md): command line, output, exit codes, fix behaviour, code layout, tests
 - [dependencies.md](dependencies.md): crates and tools needed to build and run it
-- [usage.md](usage.md): installing it, the agent hook, CI
+- [usage.md](usage.md): installing it, the agent hook, the pre-commit hook, CI
