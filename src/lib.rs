@@ -215,25 +215,28 @@ fn enclosing_block(node: Node) -> Option<Node> {
     Some(node)
 }
 
-/// Compares the siblings of one block, skipping trailing comments.
+/// Compares the siblings of one block, skipping trailing comments. Each sibling is
+/// kept with the row where it or its last trailing comment ends, so that a sibling
+/// after a multi-line trailing comment touches only if its line starts with it.
 fn check_block(block: Node, source: &[u8], found: &mut Vec<(usize, Rule)>) {
     let mut cursor = block.walk();
-    let mut siblings = Vec::new();
-    let mut previous_end = None;
+    let mut siblings: Vec<(Node, usize)> = Vec::new();
 
     for node in block.named_children(&mut cursor) {
-        let trailing =
-            is_comment(node) && previous_end == Some(node.start_position().row);
-        previous_end = Some(end_row(node, source));
+        let end = end_row(node, source);
 
-        if !trailing {
-            siblings.push(node);
+        match siblings.last_mut() {
+            Some((_, previous_end))
+                if is_comment(node) && *previous_end == node.start_position().row =>
+            {
+                *previous_end = end;
+            }
+            _ => siblings.push((node, end)),
         }
     }
 
     for pair in siblings.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let a_end = end_row(a, source);
+        let ((a, a_end), (b, _)) = (pair[0], pair[1]);
 
         if b.start_position().row != a_end + 1 {
             continue;

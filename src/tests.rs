@@ -641,6 +641,46 @@ fn trailing_comment_after_other_statement_is_skipped() {
 }
 
 #[test]
+fn statement_on_last_row_of_trailing_comment_is_not_touching() {
+    for comment in ["/* one", "/** one"] {
+        let input = source(&[
+            "fn f() {",
+            "    if a {",
+            "        b();",
+            &format!("    }} {comment}"),
+            "*/ c();",
+            "}",
+        ]);
+        assert_eq!(check(&input).unwrap().violations, []);
+        assert_eq!(fix(&input).unwrap(), None);
+    }
+}
+
+#[test]
+fn touching_counts_from_end_of_multi_line_trailing_comment() {
+    let lines = [
+        "fn f() {",
+        "    a(); /* one",
+        "    two */",
+        "    if b {",
+        "        c();",
+        "    } /* one",
+        "    two */ /* three */",
+        "    d();",
+        "    e(); /* one",
+        "    two */",
+        "",
+        "    // f",
+        "}",
+    ];
+    let expected = [
+        (4, vec![Rule::BlankBeforeBlock]),
+        (8, vec![Rule::BlankAfterBlock]),
+    ];
+    assert_eq!(violations(&lines), expected);
+}
+
+#[test]
 fn comment_after_block_gets_both_rules() {
     let lines = [
         "fn f() {",
