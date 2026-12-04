@@ -43,7 +43,7 @@ If a file can't be read, or `--fix` refuses to write it ([Fix behaviour](#fix-be
 - Collect the violation lines, remove duplicates, and insert an empty line above each one. Work from the bottom of the file up, so that each insertion leaves the earlier line numbers unchanged.
 - The inserted line has no indentation. It uses `\r\n` if the file contains `\r\n`, and `\n` otherwise.
 - Nothing else in the file changes. The file is written only if a line was inserted. The new content goes to a temporary file in the same directory, which then replaces the original, so an interrupted run never leaves a half-written file.
-- An inserted line can't land inside a string or comment, because it always goes directly above the line where a sibling starts.
+- An inserted line can't land inside a string or comment, because it always goes directly above a line that starts with a sibling, with only indentation before it ([rules.md](rules.md#terms), Touching).
 - `--fix` is idempotent: a second run changes nothing, and a check afterwards finds nothing.
 
 ### Safe write
@@ -68,6 +68,7 @@ Unit tests in `src/tests.rs`, the `tests` module of `lib.rs`, with the source as
 
 - each row of the "ends with a block" table in [rules.md](rules.md)
 - each exemption, including trailing comments and single-line block statements
+- a multi-line trailing comment: a sibling that starts on its last row isn't touching, and `fix` changes nothing, and a sibling on the row after it is touching
 - for blank-before-block: each statement kind in the "ends with a block" table after a touching statement, the exemptions (first sibling, after a comment, after an `attribute_item`, single-line block statement), a trailing comment on the sibling before, which doesn't exempt, and two touching block statements, which give one violation with `blank-after-block` and `blank-before-block`
 - a file with a syntax error
 - CRLF line endings

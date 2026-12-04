@@ -5,7 +5,7 @@
 - **Block**: a tree-sitter `block` node. This covers function and method bodies, closures with braces, `if`/`else` branches, loop bodies, `match` arms written as blocks, `unsafe`/`async`/`const` blocks, labelled blocks and the `else` of `let … else`.
 - **Sibling**: a named child of a block. A sibling is a statement (`let_declaration`, `expression_statement`, a nested item, `attribute_item`), a comment (`line_comment`, `block_comment`) or the block's final expression.
 - **Trailing comment**: a comment that starts on the row where the sibling before it ends, as in `x += 1; // why`. It belongs to that sibling, and pairing skips it.
-- **Touching**: sibling *B* comes right after sibling *A* and starts on the row after *A* ends, so there is no line between them.
+- **Touching**: sibling *B* comes right after sibling *A* and starts on the row after *A* ends, so there is no line between them. If *A* has trailing comments, *A* ends where the last of them ends. So a sibling that starts on the last row of a multi-line trailing comment, as in `} /* one` followed by `*/ c();`, isn't touching, and a line that a rule flags always starts with the sibling.
 - **Ends with a block**: start at the statement and keep moving to its last child, skipping a final `;`. If that reaches a `block` or `match_block` node, the statement ends with a block.
 
   | Statement | Ends with a block |
