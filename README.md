@@ -73,7 +73,9 @@ unclump src/ tests/   # check these files and directories
 unclump --fix src/    # insert the missing blank lines
 ```
 
-Run it after `cargo fmt`. rustfmt keeps single blank lines inside blocks, so it won't remove the lines unclump inserts. Directories are searched for `*.rs` files, skipping `target` and hidden directories.
+Run it after `cargo fmt`. rustfmt keeps single blank lines inside blocks, so it won't remove the lines unclump inserts. Directories are searched for `*.rs` files, skipping `target`, hidden directories and symbolic links. A symbolic link named on the command line is followed.
+
+`--fix` replaces each file in one step, so an interrupted run never leaves a half-written file. It refuses a file that is read-only, changed during the run, owned by another user or has more than one hard link.
 
 | Exit code | Meaning |
 |---|---|
