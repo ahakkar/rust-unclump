@@ -28,16 +28,40 @@ fn source(lines: &[&str]) -> String {
 }
 
 /// The 1-based lines `check` reports for the source made of `lines`, which must
-/// parse without errors. Every violation must be blank-after-block.
-fn flagged(lines: &[&str]) -> Vec<usize> {
+/// parse without errors. Every violation must be for `rule` alone.
+fn flagged_by(rule: Rule, lines: &[&str]) -> Vec<usize> {
     let source = source(lines);
     assert!(!parse(&source).unwrap().root_node().has_error());
     let violations = check(&source).unwrap();
     for violation in &violations {
-        assert_eq!(violation.rules, [Rule::BlankAfterBlock]);
+        assert_eq!(violation.rules, [rule]);
     }
     violations.iter().map(|violation| violation.line).collect()
 }
+
+/// [`flagged_by`] for blank-after-block.
+fn flagged(lines: &[&str]) -> Vec<usize> {
+    flagged_by(Rule::BlankAfterBlock, lines)
+}
+
+/// [`flagged_by`] for blank-before-comment.
+fn flagged_comments(lines: &[&str]) -> Vec<usize> {
+    flagged_by(Rule::BlankBeforeComment, lines)
+}
+
+/// Every violation `check` reports for the source made of `lines`, as
+/// `(line, rules)`.
+fn violations(lines: &[&str]) -> Vec<(usize, Vec<Rule>)> {
+    let source = source(lines);
+    assert!(!parse(&source).unwrap().root_node().has_error());
+    check(&source)
+        .unwrap()
+        .into_iter()
+        .map(|violation| (violation.line, violation.rules))
+        .collect()
+}
+
+const BOTH: [Rule; 2] = [Rule::BlankAfterBlock, Rule::BlankBeforeComment];
 
 #[test]
 fn check_reports_line_and_rule() {
@@ -53,20 +77,26 @@ fn check_reports_line_and_rule() {
 fn rule_names() {
     assert_eq!(Rule::BlankAfterBlock.name(), "blank-after-block");
     assert_eq!(Rule::BlankAfterBlock.to_string(), "blank-after-block");
+    assert_eq!(Rule::BlankBeforeComment.name(), "blank-before-comment");
+    assert_eq!(Rule::BlankBeforeComment.to_string(), "blank-before-comment");
 }
 
 #[test]
 fn group_by_line_merges_and_sorts() {
     let found = vec![
-        (7, Rule::BlankAfterBlock),
+        (7, Rule::BlankBeforeComment),
         (3, Rule::BlankAfterBlock),
         (7, Rule::BlankAfterBlock),
+        (7, Rule::BlankBeforeComment),
     ];
     let lines: Vec<_> = group_by_line(found)
         .into_iter()
-        .map(|violation| (violation.line, violation.rules.len()))
+        .map(|violation| (violation.line, violation.rules))
         .collect();
-    assert_eq!(lines, [(3, 1), (7, 1)]);
+    assert_eq!(
+        lines,
+        [(3, vec![Rule::BlankAfterBlock]), (7, BOTH.to_vec())]
+    );
 }
 
 #[test]
@@ -396,7 +426,7 @@ fn trailing_comment_is_skipped() {
         "fn f() {",
         "    if a {",
         "        b();",
-        "    } // why",
+        "    } // done",
         "    c();",
         "}",
     ];
@@ -418,7 +448,7 @@ fn trailing_comment_after_other_statement_is_skipped() {
 }
 
 #[test]
-fn comment_after_block_is_a_sibling() {
+fn comment_after_block_gets_both_rules() {
     let lines = [
         "fn f() {",
         "    if a {",
@@ -428,7 +458,7 @@ fn comment_after_block_is_a_sibling() {
         "    c();",
         "}",
     ];
-    assert_eq!(flagged(&lines), [5]);
+    assert_eq!(violations(&lines), [(5, BOTH.to_vec())]);
 }
 
 #[test]
@@ -442,7 +472,154 @@ fn doc_comment_ends_before_its_newline() {
         "    c();",
         "}",
     ];
-    assert_eq!(flagged(&lines), [5]);
+    assert_eq!(violations(&lines), [(5, BOTH.to_vec())]);
+}
+
+#[test]
+fn line_comment_after_statement() {
+    let lines = ["fn f() {", "    a();", "    // why", "    b();", "}"];
+    assert_eq!(flagged_comments(&lines), [3]);
+}
+
+#[test]
+fn block_comment_after_statement() {
+    let lines = ["fn f() {", "    let x = 1;", "    /* why */", "    x;", "}"];
+    assert_eq!(flagged_comments(&lines), [3]);
+}
+
+#[test]
+fn multi_line_block_comment_after_statement() {
+    let lines = [
+        "fn f() {",
+        "    a();",
+        "    /*",
+        "     * why",
+        "     */",
+        "    b();",
+        "}",
+    ];
+    assert_eq!(flagged_comments(&lines), [3]);
+}
+
+#[test]
+fn doc_comments_in_block_count_as_comments() {
+    let lines = [
+        "fn f() {",
+        "    a();",
+        "    /// doc",
+        "    fn g() {}",
+        "    b();",
+        "    /** doc */",
+        "    fn h() {}",
+        "}",
+    ];
+    assert_eq!(flagged_comments(&lines), [3, 6]);
+}
+
+#[test]
+fn comment_after_attribute() {
+    let lines = [
+        "fn f() {",
+        "    #[allow(unused)]",
+        "    // why",
+        "    let x = 1;",
+        "}",
+    ];
+    assert_eq!(flagged_comments(&lines), [3]);
+}
+
+#[test]
+fn comment_with_blank_line_before_it() {
+    let lines = ["fn f() {", "    a();", "", "    // why", "    b();", "}"];
+    assert_eq!(flagged_comments(&lines), []);
+}
+
+#[test]
+fn first_sibling_comment_is_exempt() {
+    let lines = [
+        "fn f() {",
+        "    // first",
+        "    a();",
+        "    if b {",
+        "        /* first */",
+        "        c();",
+        "    }",
+        "}",
+    ];
+    assert_eq!(flagged_comments(&lines), []);
+}
+
+#[test]
+fn comment_after_comment_is_exempt() {
+    let lines = [
+        "fn f() {",
+        "    a();",
+        "",
+        "    // one",
+        "    /* two */",
+        "    /// three",
+        "    // four",
+        "    fn g() {}",
+        "}",
+    ];
+    assert_eq!(flagged_comments(&lines), []);
+}
+
+#[test]
+fn trailing_comment_is_exempt() {
+    let lines = [
+        "fn f() {",
+        "    a(); // why",
+        "    b(); /* why */",
+        "    c();",
+        "}",
+    ];
+    assert_eq!(flagged_comments(&lines), []);
+}
+
+#[test]
+fn comment_after_trailing_comment_pairs_with_statement() {
+    let lines = [
+        "fn f() {",
+        "    a(); // why",
+        "    // next",
+        "    b();",
+        "}",
+    ];
+    assert_eq!(flagged_comments(&lines), [3]);
+}
+
+#[test]
+fn comment_after_trailing_doc_comment_is_not_trailing() {
+    let lines = [
+        "fn f() {",
+        "    a(); /// why",
+        "    // next",
+        "    b();",
+        "}",
+    ];
+    assert_eq!(flagged_comments(&lines), [3]);
+}
+
+#[test]
+fn document_view_comment_lines() {
+    let lines = [
+        "fn document_view() {",
+        "    if let Restore::To(offset) = restore {",
+        "        area = area.vertical_scroll_offset(offset);",
+        "    }",
+        "    // The offset in logical pixels",
+        "    let y = 1;",
+        "    if ctx.will_discard() {",
+        "        // first in the branch",
+        "        restore = Restore::To(stored_offset);",
+        "        // Hides this pass",
+        "        ctx.request_discard(\"scroll position restore\");",
+        "    }",
+        "}",
+    ];
+    let expected = [(5, BOTH.to_vec()), (10, vec![Rule::BlankBeforeComment])];
+    assert_eq!(violations(&lines), expected);
 }
 
 #[test]
