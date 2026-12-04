@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Formats staged Rust files with rustfmt, stages the result, and stops the commit if
-# a line in src/ is still over the limit.
+# Formats staged Rust files with rustfmt, inserts the blank lines unclump requires in
+# the ones in src/ (cargo run -- --fix), stages the result, and stops the commit if a
+# line in src/ is still over the limit.
 # Enable once per clone: git config core.hooksPath .githook
 # The whole file is re-staged, so unstaged changes in a staged .rs file are committed
 # too.
@@ -19,6 +20,9 @@ for file in "${files[@]}"; do
     fi
 done
 (( ${#checked[@]} )) || exit 0
+
+cargo run -q --locked -- --fix -- "${checked[@]}"
+git add -- "${checked[@]}"
 
 if ! script/check-line-length.sh "${checked[@]}"; then
     echo "Shorten these lines to commit (max_width in rustfmt.toml)." >&2

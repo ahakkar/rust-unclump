@@ -93,6 +93,10 @@ Run it after `cargo fmt`. rustfmt keeps single blank lines inside blocks, so it 
 
 The full specification is in [doc/](doc/README.md).
 
+## Disclaimer
+
+unclump is written almost entirely by an AI coding agent, with little human review. It comes with no warranty of any kind; see [LICENSE](LICENSE). `--fix` rewrites files in place: run it only on files under version control, and review the diff before you commit.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

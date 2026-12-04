@@ -13,8 +13,8 @@ Command-line checker for Rust source that requires blank lines before and after 
 - `src/main/tests.rs`: the unit tests of `main.rs`, with files in a temporary directory.
 - `script/`: check scripts. Run them from the repository root.
 - `.github/ISSUE_TEMPLATE/` and `.github/pull_request_template.md`: issue and PR templates.
-- `.github/workflows/ci.yml`: CI on pushes to `main` and on PRs. The `rust` job builds and runs the tests with coverage in one step, then runs the format and line length checks and clippy, and skips them until `Cargo.toml` exists. Tool versions are pinned in its `env`.
-- `.githook/pre-commit` and `.claude/hook/format-rust.sh`: format Rust files on commit and after Claude Code edits them.
+- `.github/workflows/ci.yml`: CI on pushes to `main` and on PRs. The `rust` job builds and runs the tests with coverage in one step, then runs the format and line length checks, unclump on its own `src/` (`cargo run --locked -- src/`) and clippy, and skips them until `Cargo.toml` exists. Tool versions are pinned in its `env`.
+- `.githook/pre-commit` and `.claude/hook/format-rust.sh`: format Rust files on commit and after Claude Code edits them. The pre-commit hook also runs `cargo run -q --locked -- --fix` on the staged `.rs` files in `src/` and stages the result.
 
 ## Commands
 
