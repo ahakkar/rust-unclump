@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_LLVM_COV_VERSION: 0.9.2
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Until Cargo.toml exists, the Rust steps are skipped.
+      - name: Find Cargo project
+        id: cargo
+        run: if [[ -f Cargo.toml ]]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Install Rust
+        if: steps.cargo.outputs.found == 'true'
+        run: |
+          rustup toolchain install stable --profile minimal \
+            --component rustfmt,clippy,llvm-tools
+          rustup default stable
+          echo "RUST_VERSION=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_ENV"
+
+      # Crates and build output. The key changes when Cargo.lock or the Rust version
+      # changes.
+      - uses: actions/cache@v6
+        if: steps.cargo.outputs.found == 'true'
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-
+
+      - name: Install cargo-llvm-cov
+        if: steps.cargo.outputs.found == 'true'
+        run: |
+          mkdir -p ~/cargo-llvm-cov
+          curl -fsSL "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v$CARGO_LLVM_COV_VERSION/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz -C ~/cargo-llvm-cov
+          echo "$HOME/cargo-llvm-cov" >> "$GITHUB_PATH"
+
+      # The build and the tests run here, under coverage instrumentation. There is no
+      # separate build step, because it would compile every crate once more.
+      - name: Test and coverage
+        if: steps.cargo.outputs.found == 'true'
+        run: script/coverage.sh --locked | tee coverage.txt
+
+      # Also after a failed check, so the table is there when coverage is too low.
+      - name: Coverage summary
+        if: always() && steps.cargo.outputs.found == 'true'
+        run: |
+          [[ -f coverage.txt ]] || exit 0
+          { echo '```text'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Format check
+        if: steps.cargo.outputs.found == 'true'
+        run: cargo fmt --check
+
+      - name: Line length check
+        if: steps.cargo.outputs.found == 'true'
+        run: script/check-line-length.sh
+
+      - name: Lint
+        if: steps.cargo.outputs.found == 'true'
+        run: cargo clippy --all-targets --locked -- -D warnings

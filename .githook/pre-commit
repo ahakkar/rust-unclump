@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Formats staged Rust files with rustfmt, stages the result, and stops the commit if
+# a line in src/ is still over the limit.
+# Enable once per clone: git config core.hooksPath .githook
+# The whole file is re-staged, so unstaged changes in a staged .rs file are committed
+# too.
+set -euo pipefail
+
+mapfile -d '' files < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.rs')
+(( ${#files[@]} )) || exit 0
+
+rustfmt "${files[@]}"
+git add -- "${files[@]}"
+
+checked=()
+for file in "${files[@]}"; do
+    if [[ "$file" == src/* ]]; then
+        checked+=("$file")
+    fi
+done
+(( ${#checked[@]} )) || exit 0
+
+if ! script/check-line-length.sh "${checked[@]}"; then
+    echo "Shorten these lines to commit (max_width in rustfmt.toml)." >&2
+    exit 1
+fi
