@@ -14,6 +14,9 @@ Command-line checker for Rust source that requires blank lines before and after 
 - `script/`: check scripts. Run them from the repository root.
 - `.rumdl.toml`: the rumdl settings for the Markdown check of `doc/`.
 - `.github/ISSUE_TEMPLATE/` and `.github/pull_request_template.md`: issue and PR templates.
+- `.github/VULNERABILITY_REPORT.yml`: the form for private vulnerability reports, in issue-form syntax.
+- `.github/dependabot.yml`: weekly Dependabot PRs for the crates and the GitHub Actions (`doc/dependencies.md` › Updates).
+- `.github/CODEOWNERS`: requests a review from @ahakkar on every PR, Dependabot's included.
 - `.github/workflows/ci.yml`: CI on pushes to `main` and on PRs. The `rust` job builds and runs the tests with coverage in one step, then runs the format and line length checks, unclump on its own `src/` (`cargo run --locked -- src/`) and clippy, and skips them until `Cargo.toml` exists. The `spec` job runs `rumdl check` on the Markdown in `doc/`. Tool versions are pinned in its `env`.
 - `.githook/pre-commit` and `.claude/hook/format-rust.sh`: format Rust files on commit and after Claude Code edits them. The pre-commit hook also runs `cargo run -q --locked -- --fix` on the staged `.rs` files in `src/` and stages the result.
 
@@ -50,6 +53,7 @@ Dependencies are crates (`[dependencies]`, `[dev-dependencies]` and `[build-depe
 
 - Propose first: before any new dependency, version bump or removal, propose it to the user with the reason, the alternatives considered (including no new dependency) and its licence. Then wait for the user's confirmation.
 - The user changes them: the user does every install, upgrade and removal. The agent never runs `cargo add`, `cargo remove`, `cargo update`, `cargo install`, `rustup` commands that install, update or remove anything, `dnf`, `pip`, `npm` or similar, and never adds or changes dependency entries in `Cargo.toml` or workflow `uses:` lines.
+- Dependabot: a Dependabot PR is the proposal, and the user's merge is the confirmation. The agent never bumps anything itself, also not to make a Dependabot PR pass. A bump that needs code changes gets its own issue.
 - Fetching is allowed: `cargo build`, `cargo test` and `cargo fetch` only download what `Cargo.toml` and `Cargo.lock` already declare.
 - Existing tooling stays: rustfmt, clippy, cargo-llvm-cov, the check scripts, the hooks and CI stay as they are unless the user agrees to change them.
 
