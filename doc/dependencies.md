@@ -44,7 +44,10 @@ Candidates if the tool grows (not part of version 1):
 
 Dependabot (`.github/dependabot.yml`) opens PRs every Monday for the `cargo` dependencies and the GitHub Actions, one grouped PR for each.
 `.github/CODEOWNERS` requests the user's review on each, and the user merges it like any other PR.
-Dependabot bumps only the direct dependencies, and waits 7 days after a crate version is published before it opens a PR for it.
+These version updates bump only the direct dependencies, and wait 7 days after a crate version is published before Dependabot opens a PR for it.
+Dependabot security updates, turned on in the repository settings, also bump indirect dependencies in `Cargo.lock`.
+They come grouped, one PR per ecosystem, and without the 7-day cooldown.
+The user reviews and merges them like the other Dependabot PRs.
 A bump that changes a version in the Crates table updates the table in the same PR.
 Dependabot counts a bump such as `tree-sitter` 0.27 to 0.28 as a minor update, though it can break the build, so CI must pass before the merge.
 The tool versions in CI's `env` (rumdl, cargo-llvm-cov) and the Rust toolchain are bumped by hand.
