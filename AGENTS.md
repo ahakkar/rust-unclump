@@ -18,6 +18,7 @@ Command-line checker for Rust source that requires blank lines before and after 
 - `.github/dependabot.yml`: weekly Dependabot PRs for the crates and the GitHub Actions (`doc/dependencies.md` › Updates).
 - `.github/CODEOWNERS`: requests a review from @ahakkar on every PR, Dependabot's included.
 - `.github/workflows/ci.yml`: CI on pushes to `main` and on PRs. The `rust` job builds and runs the tests with coverage in one step, then runs the format and line length checks, unclump on its own `src/` (`cargo run --locked -- src/`) and clippy, and skips them until `Cargo.toml` exists. The `spec` job runs `rumdl check` on the Markdown in `doc/`. Tool versions are pinned in its `env`.
+- CodeQL default setup: scans the Rust code and the GitHub Actions workflows on pushes to `main` and on PRs. It is a repository setting with no file in the repo and no `uses:` line, so it's not a dependency under Dependencies below. Its alerts are on the Security tab.
 - `.githook/pre-commit` and `.claude/hook/format-rust.sh`: format Rust files on commit and after Claude Code edits them. The pre-commit hook also runs `cargo run -q --locked -- --fix` on the staged `.rs` files in `src/` and stages the result.
 
 ## Commands
